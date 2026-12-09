@@ -1,0 +1,70 @@
+{
+  "title": "デモ3：日付と※印を読み間違えた例",
+  "today": "2026-12-08",
+  "receipt": {
+    "store_name": "フレッシュ市場 淀川店",
+    "registration_number": "T9000000000000",
+    "date": "2026-12-08",
+    "weekday_printed": "日",
+    "time": "10:21",
+    "items": [
+      {
+        "name": "牛乳 1L",
+        "amount": 238,
+        "quantity": 1,
+        "reduced_rate_mark": false
+      },
+      {
+        "name": "食パン 6枚",
+        "amount": 158,
+        "quantity": 1,
+        "reduced_rate_mark": true
+      },
+      {
+        "name": "たまご 10個",
+        "amount": 248,
+        "quantity": 1,
+        "reduced_rate_mark": true
+      },
+      {
+        "name": "値引",
+        "amount": -30,
+        "quantity": null,
+        "reduced_rate_mark": true
+      },
+      {
+        "name": "キッチンペーパー",
+        "amount": 298,
+        "quantity": 1,
+        "reduced_rate_mark": false
+      },
+      {
+        "name": "洗剤 詰替",
+        "amount": 328,
+        "quantity": 1,
+        "reduced_rate_mark": false
+      }
+    ],
+    "adjustments": [],
+    "item_count_printed": 5,
+    "subtotal": 1240,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+      {
+        "rate": 8,
+        "taxable_amount": 614,
+        "tax_amount": 45
+      },
+      {
+        "rate": 10,
+        "taxable_amount": 626,
+        "tax_amount": 56
+      }
+    ],
+    "total": 1240,
+    "paid": 2000,
+    "change": 760,
+    "payment_method": "現金",
+    "unreadable_fields": []
+  }
+}

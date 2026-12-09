@@ -1,0 +1,58 @@
+{
+  "title": "デモ1：すべて一致する例",
+  "today": "2026-12-08",
+  "receipt": {
+    "store_name": "まちかどマート 十三東店",
+    "registration_number": "T9000000000000",
+    "date": "2026-12-08",
+    "weekday_printed": "火",
+    "time": "12:34",
+    "items": [
+      {
+        "name": "おにぎり 鮭",
+        "amount": 162,
+        "quantity": 1,
+        "reduced_rate_mark": true
+      },
+      {
+        "name": "緑茶 500ml",
+        "amount": 140,
+        "quantity": 1,
+        "reduced_rate_mark": true
+      },
+      {
+        "name": "ボールペン",
+        "amount": 165,
+        "quantity": 1,
+        "reduced_rate_mark": false
+      },
+      {
+        "name": "レジ袋",
+        "amount": 3,
+        "quantity": 1,
+        "reduced_rate_mark": false
+      }
+    ],
+    "adjustments": [],
+    "item_count_printed": 4,
+    "subtotal": 470,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+      {
+        "rate": 8,
+        "taxable_amount": 302,
+        "tax_amount": 22
+      },
+      {
+        "rate": 10,
+        "taxable_amount": 168,
+        "tax_amount": 15
+      }
+    ],
+    "total": 470,
+    "paid": 1000,
+    "change": 530,
+    "payment_method": "現金",
+    "unreadable_fields": []
+  }
+}

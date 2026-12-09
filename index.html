@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>領収書検算ツール</title>
+<meta name="description" content="AIが読み取った領収書の数字を、印字された数字どうしの関係で検算する研究用試作">
+<meta name="theme-color" content="#1f5fa8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="領収書検算">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <!-- ホーム -->
+  <section id="home" class="view">
+    <header class="bar">
+      <div>
+        <h1>領収書検算</h1>
+        <div class="sub">AIの読み取りを、計算で確かめる</div>
+      </div>
+      <button class="icon-btn" id="openSettings" aria-label="設定">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </header>
+    <main class="pad">
+      <div id="keyBanner" class="card notice" hidden>
+        <b>最初に Claude の APIキーを設定してください</b>
+        <div class="muted">キーはこの端末の中にだけ保存されます。</div>
+        <button class="btn primary small" id="keyBannerBtn">設定を開く</button>
+      </div>
+      <div id="installTip" class="card tip" hidden>
+        Safari の共有ボタン <svg class="share-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> →「ホーム画面に追加」で、アプリのように使えます。
+        <button class="link" id="hideTip">閉じる</button>
+      </div>
+      <div id="homeError"></div>
+
+      <label class="shoot">
+        <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="4"/></svg>
+        <span>撮影する</span>
+      </label>
+      <div class="row2">
+        <label class="btn">
+          <input id="libInput" type="file" accept="image/*" multiple hidden>
+          写真から選ぶ
+        </label>
+        <button class="btn" id="demoBtn">デモを見る</button>
+      </div>
+
+      <h2>読み取り履歴</h2>
+      <div id="history"><div class="muted center">まだありません</div></div>
+      <div id="demoList"></div>
+    </main>
+  </section>
+
+  <!-- 結果 -->
+  <section id="detail" class="view" hidden>
+    <header class="bar">
+      <button class="back" id="backBtn">‹ 戻る</button>
+      <div class="title" id="detailTitle"></div>
+      <span style="width:56px"></span>
+    </header>
+    <main class="pad" id="detailBody"></main>
+    <footer class="action-bar" id="actionBar"></footer>
+  </section>
+
+  <!-- 設定 -->
+  <section id="settings" class="view" hidden>
+    <header class="bar">
+      <button class="back" id="settingsBack">‹ 戻る</button>
+      <div class="title">設定</div>
+      <span style="width:56px"></span>
+    </header>
+    <main class="pad">
+      <div class="card">
+        <h3>Claude の APIキー</h3>
+        <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
+        <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+        <div class="row2">
+          <button class="btn primary" id="keySave">保存</button>
+          <button class="btn" id="keyShow">表示</button>
+        </div>
+        <div class="muted" id="keyState"></div>
+      </div>
+      <div class="card">
+        <h3>読み取りに使うモデル</h3>
+        <select id="modelSel">
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5（標準）</option>
+          <option value="claude-opus-5-5">Claude Opus 5.5（高精度・高め）</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
+        </select>
+      </div>
+      <div class="card">
+        <h3>書き出し</h3>
+        <button class="btn block" id="exportCsv">確定した仕訳を CSV で書き出す</button>
+        <button class="btn block" id="exportJson">全データを書き出す（JSON・写真なし）</button>
+        <div class="muted">共有メニューから「ファイルに保存」や AirDrop で Mac に送れます。弥生会計の形式は PC 版で書き出せます。</div>
+      </div>
+      <div class="card">
+        <h3>この端末のデータ</h3>
+        <div class="muted" id="dataInfo"></div>
+        <button class="btn danger block" id="clearData">すべてのデータを削除</button>
+      </div>
+      <div class="card about">
+        <h3>このアプリについて</h3>
+        <p>領収書検算ツール（研究用試作）<span id="ver"></span></p>
+        <p class="muted">勘定科目はAIの提案です。金額の検算では正しさを確かめられないため、用途を知っている人が判断してください。国税庁の登録番号の照会は PC 版のみの機能です。</p>
+        <p class="muted">読み取る領収書は、本人のもの、または提供者の同意を得たものに限ってください。</p>
+      </div>
+    </main>
+  </section>
+</div>
+
+<div id="loading" class="loading" hidden><div class="spinner"></div><div id="loadingText">読み取り中…</div><div class="muted" id="loadingSub"></div></div>
+<div id="viewer" class="viewer" hidden><img alt="領収書の写真"><div class="viewer-hint">タップで拡大・もう一度で閉じる</div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,487 @@
+// 領収書検算ツール（スマホ版）
+import { runChecks, todayISO } from "./checks.js";
+import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv } from "./journal.js";
+import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader.js";
+import * as db from "./db.js";
+
+const VERSION = "0.4.0";
+const DEMO_TODAY = "2026-12-08";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const yenFmt = (n) => (n === null || n === undefined ? "" : "¥" + Number(n).toLocaleString("en-US"));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let current = null;   // 表示中の領収書
+let demos = [];
+let homeUrls = [];
+let saveTimer = null;
+let prepared = { csv: null, csvCount: 0, json: null };
+
+// ---------------------------------------------------------------- 画面の切り替え
+function showView(name, push = true) {
+  for (const v of ["home", "detail", "settings"]) $("#" + v).hidden = v !== name;
+  window.scrollTo(0, 0);
+  if (push && name !== "home") history.pushState({ view: name }, "");
+}
+window.addEventListener("popstate", () => { showView("home", false); renderHome(); });
+const goHome = () => { if (history.state && history.state.view) history.back(); else { showView("home", false); renderHome(); } };
+
+function toast(msg, err = false, ms = 3500) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), ms);
+}
+function loading(text, sub = "") { $("#loadingText").textContent = text; $("#loadingSub").textContent = sub; $("#loading").hidden = false; }
+const hideLoading = () => ($("#loading").hidden = true);
+
+function showHomeError(title, detail = "") {
+  $("#homeError").innerHTML = `<div class="err-card"><b>${esc(title)}</b>${detail ? `<div style="margin-top:4px">${esc(detail)}</div>` : ""}
+    <button class="link" id="errClose">閉じる</button></div>`;
+  $("#errClose").onclick = () => ($("#homeError").innerHTML = "");
+}
+
+// ---------------------------------------------------------------- ホーム
+async function renderHome() {
+  const hasKey = !!db.getSetting("apiKey");
+  $("#keyBanner").hidden = hasKey;
+  const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  $("#installTip").hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent) || db.getSetting("hideTip") === "1";
+
+  homeUrls.forEach((u) => URL.revokeObjectURL(u));
+  homeUrls = [];
+  let recs = [];
+  try { recs = await db.listRecords(); } catch (e) { showHomeError("保存データを読めませんでした", String(e)); }
+  const el = $("#history");
+  if (!recs.length) { el.innerHTML = `<div class="muted center">まだありません。「撮影する」から始めましょう。</div>`; return; }
+  el.innerHTML = recs.map((r) => {
+    const url = r.image ? URL.createObjectURL(r.image) : "";
+    if (url) homeUrls.push(url);
+    const rc = r.receipt || {};
+    const nFail = runChecks(rc).n_fail;
+    return `<button class="hist" data-id="${esc(r.id)}">
+      ${url ? `<img src="${url}" alt="">` : ""}
+      <div class="grow"><div class="t">${esc(rc.store_name || "（店名なし）")}</div>
+        <div class="s">${esc(rc.date || "")} ${yenFmt(rc.total)}
+          ${nFail ? `<span class="badge bad">要確認 ${nFail}</span>` : `<span class="badge good">一致</span>`}
+          ${r.gold ? `<span class="badge good">確定済</span>` : ""}</div></div></button>`;
+  }).join("");
+  $$(".hist", el).forEach((b) => (b.onclick = async () => openRecord(await db.getRecord(b.dataset.id))));
+}
+
+// ---------------------------------------------------------------- 写真 → JPEG
+async function toJpeg(file, maxEdge = 2576, quality = 0.9) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d").drawImage(img, 0, 0, w, h);
+    const dataUrl = c.toDataURL("image/jpeg", quality);
+    const blob = await (await fetch(dataUrl)).blob();
+    return { b64: dataUrl.split(",")[1], blob };
+  } catch {
+    throw new Error(`「${file.name}」を画像として開けませんでした。JPEG の写真で試してください。`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function newId() {
+  const d = new Date(), p = (n, l = 2) => String(n).padStart(l, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}`;
+}
+
+async function handleFiles(fileList) {
+  const files = [...fileList].filter((f) => (f.type || "").startsWith("image/") || /\.(heic|heif|jpe?g|png)$/i.test(f.name));
+  if (!files.length) return;
+  const key = db.getSetting("apiKey");
+  if (!key) { showHomeError("先に APIキーを設定してください", "右上の歯車から設定できます。"); return; }
+  const model = db.getSetting("model", DEFAULT_MODEL);
+  let last = null, done = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const n = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
+    try {
+      loading(`写真を準備中…${n}`);
+      const { b64, blob } = await toJpeg(f);
+      loading(`AIが読み取り中…${n}`, "10〜30秒ほどかかります");
+      const res = await readReceipt(b64, key, model);
+      const rec = {
+        id: newId(), created: new Date().toISOString(), source_name: f.name, model: res.model, seconds: res.seconds,
+        usage: res.usage, image: blob, receipt_ai: res.receipt, receipt: clone(res.receipt), gold: false,
+        gold_receipt: null, credit_account: null, accounts_ai: null,
+      };
+      await db.putRecord(rec);
+      last = rec; done++;
+    } catch (e) {
+      hideLoading();
+      showHomeError(`「${f.name}」を読み取れませんでした`, e.message);
+    }
+  }
+  hideLoading();
+  if (files.length === 1 && last) await openRecord(last);
+  else { if (done) toast(`${done}件読み取りました`); renderHome(); }
+}
+
+// ---------------------------------------------------------------- 結果の表示
+async function openRecord(rec) {
+  if (!rec) return;
+  if (current && current.image_url && !current.demo) URL.revokeObjectURL(current.image_url);
+  current = {
+    id: rec.id, demo: false, receipt: rec.receipt, gold: rec.gold, credit_account: rec.credit_account,
+    image_url: rec.image ? URL.createObjectURL(rec.image) : "", model: rec.model, seconds: rec.seconds,
+  };
+  showView("detail");
+  renderDetail();
+  const items = current.receipt.items || [];
+  if (items.length && items.every((it) => !it.account)) suggest();
+}
+
+function openDemo(d) {
+  current = { id: d.id, demo: true, receipt: clone(d.receipt), gold: false, credit_account: null, image_url: d.image_url, title: d.title };
+  showView("detail");
+  renderDetail();
+  suggest();
+}
+
+const TOP = [["store_name", "店名"], ["registration_number", "登録番号"], ["date", "日付"], ["weekday_printed", "曜日"],
+  ["time", "時刻"], ["payment_method", "支払方法"]];
+const MONEY = [["subtotal", "小計"], ["total", "合計"], ["paid", "お預り"], ["change", "お釣り"], ["item_count_printed", "点数"]];
+
+function fieldRow(label, path, value, num = false) {
+  return `<div class="field"><label>${label}</label><input ${num ? 'class="num" inputmode="numeric" data-num="1"' : ""}
+    data-path="${path}" value="${esc(value)}"></div>`;
+}
+
+function accountSelect(it, i) {
+  const opts = [...DEFAULT_ACCOUNTS];
+  if (it.account && !opts.includes(it.account)) opts.unshift(it.account);
+  const low = it.account_conf === "low" && it.account === it.account_ai;
+  return `<select class="acc ${low ? "low" : ""}" data-i="${i}" aria-label="勘定科目">
+    <option value="" ${it.account ? "" : "selected"}>勘定科目（未設定）</option>
+    ${opts.map((a) => `<option ${a === it.account ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>`;
+}
+
+function renderDetail() {
+  const r = current.receipt;
+  $("#detailTitle").textContent = current.demo ? current.title || "デモ" : r.store_name || "読み取り結果";
+  const items = r.items || [];
+  $("#detailBody").innerHTML = `
+    ${current.image_url ? `<img class="photo" id="photo" src="${esc(current.image_url)}" alt="領収書の写真">
+      <div class="photo-cap">写真をタップすると大きく見られます${current.model ? `｜${esc(current.model)}（${current.seconds}秒）` : ""}${current.demo ? "｜架空のデモデータ" : ""}</div>` : ""}
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div class="legend"><span class="r">写真と見比べて</span><span class="a">合わない式にも出てくる</span><span class="g">検算で確認できた</span></div>
+
+    <div class="sec"><div class="sec-h">基本情報</div><div class="card" style="padding:4px 12px">
+      ${TOP.map(([k, l]) => fieldRow(l, k, r[k])).join("")}</div></div>
+
+    <div class="sec"><div class="sec-h">品目 <button class="link" id="addItem" style="padding:0">＋ 行を追加</button></div>
+      ${items.map((it, i) => `<div class="item" data-row="items[${i}]">
+        <div class="r1"><input data-path="items[${i}].name" value="${esc(it.name)}" aria-label="品目名">
+          <button class="del" data-del="${i}" aria-label="この行を削除">×</button></div>
+        <div class="r2">
+          <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].quantity" value="${esc(it.quantity)}" placeholder="数量" aria-label="数量">
+          <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].amount" value="${esc(it.amount)}" placeholder="金額" aria-label="金額">
+          <label class="mark"><input type="checkbox" data-path="items[${i}].reduced_rate_mark" ${it.reduced_rate_mark ? "checked" : ""}>※8%</label>
+        </div>
+        <div class="r3">${accountSelect(it, i)}</div>
+        ${it.account_reason ? `<div class="ai">${it.account_src === "rule" ? "推定" : "AI"}：${esc(it.account_ai)} — ${esc(it.account_reason)}${it.account_conf === "low" ? "（自信：低）" : ""}${(it.account_alts || []).length ? "／ほかの候補：" + it.account_alts.map(esc).join("、") : ""}${it.account && it.account !== it.account_ai ? `／人が「${esc(it.account)}」に変更` : ""}</div>` : ""}
+      </div>`).join("") || `<div class="muted">品目が読み取れませんでした</div>`}
+    </div>
+
+    ${(r.adjustments || []).length ? `<div class="sec"><div class="sec-h">値引・クーポン（小計のあと）</div><div class="card" style="padding:4px 12px">
+      ${r.adjustments.map((a, i) => fieldRow(esc(a.name || "値引"), `adjustments[${i}].amount`, a.amount, true)).join("")}</div></div>` : ""}
+
+    <div class="sec"><div class="sec-h">金額</div><div class="card" style="padding:4px 12px">
+      ${MONEY.map(([k, l]) => fieldRow(l, k, r[k], true)).join("")}
+      <div class="field"><label>内税/外税</label><select data-path="tax_mode">
+        ${[["inclusive", "内税（税込）"], ["exclusive", "外税（税抜＋税）"], ["unknown", "不明"]].map(([v, t]) =>
+          `<option value="${v}" ${r.tax_mode === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    </div></div>
+
+    <div class="sec"><div class="sec-h">税率ごとの内訳</div><div class="card" style="padding:4px 12px">
+      ${(r.tax_lines || []).map((t, i) => fieldRow(`${esc(t.rate)}% 対象額`, `tax_lines[${i}].taxable_amount`, t.taxable_amount, true)
+        + fieldRow(`${esc(t.rate)}% 税額`, `tax_lines[${i}].tax_amount`, t.tax_amount, true)).join("")
+        || `<div class="muted" style="padding:8px 0">税率ごとの欄は読み取れませんでした</div>`}
+    </div></div>
+
+    <div class="sec"><div class="sec-h">仕訳</div>
+      <div class="judge">勘定科目は検算できません。用途を知っている人が判断してください</div>
+      <div class="card" id="journal"></div>
+      <button class="btn block" id="suggestBtn">AIに勘定科目を提案させる</button>
+    </div>
+    ${current.demo ? "" : `<button class="btn danger block" id="deleteRec" style="margin-top:20px">この記録を削除</button>`}`;
+
+  $("#actionBar").innerHTML = current.demo
+    ? `<div class="muted" style="padding:6px 2px">デモは保存されません。数字を直すと、その場で検算し直します。</div>`
+    : `<button class="btn primary" id="confirmBtn">${current.gold ? "確定済み（もう一度保存）" : "この内容で確定"}</button>`;
+
+  bindDetail();
+  recheck(false);
+}
+
+function bindDetail() {
+  const body = $("#detailBody");
+  const photo = $("#photo");
+  if (photo) photo.onclick = () => openViewer(current.image_url);
+  $$("[data-path]", body).forEach((inp) => {
+    const ev = inp.type === "checkbox" || inp.tagName === "SELECT" ? "change" : "input";
+    inp.addEventListener(ev, () => { setPath(current.receipt, inp.dataset.path, readInput(inp)); edited(); });
+  });
+  $$("select.acc", body).forEach((sel) => (sel.onchange = () => {
+    current.receipt.items[+sel.dataset.i].account = sel.value || null;
+    edited(); renderDetail();
+  }));
+  $$("[data-del]", body).forEach((b) => (b.onclick = () => {
+    current.receipt.items.splice(+b.dataset.del, 1); edited(); renderDetail();
+  }));
+  $("#addItem").onclick = () => {
+    current.receipt.items.push({ name: "", amount: null, quantity: null, reduced_rate_mark: false });
+    edited(); renderDetail();
+  };
+  $("#suggestBtn").onclick = () => suggest();
+  const del = $("#deleteRec");
+  if (del) del.onclick = async () => {
+    if (!confirm("この記録を削除しますか？（元に戻せません）")) return;
+    await db.deleteRecord(current.id); toast("削除しました"); goHome();
+  };
+  const cb = $("#confirmBtn");
+  if (cb) cb.onclick = async () => {
+    const rec = await db.getRecord(current.id);
+    Object.assign(rec, { receipt: clone(current.receipt), gold: true, gold_receipt: clone(current.receipt),
+      credit_account: current.credit_account || null, confirmed: new Date().toISOString() });
+    await db.putRecord(rec);
+    current.gold = true;
+    cb.textContent = "確定済み（もう一度保存）";
+    toast("正解として保存しました");
+  };
+}
+
+function readInput(inp) {
+  if (inp.type === "checkbox") return inp.checked;
+  const v = inp.value.trim();
+  if (inp.dataset.num) {
+    const n = v.replace(/[,¥￥円\s]/g, "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/[－ー−]/g, "-");
+    return /^-?\d+$/.test(n) ? parseInt(n, 10) : null;
+  }
+  return v === "" ? null : v;
+}
+
+function setPath(obj, path, value) {
+  const parts = path.match(/[^.[\]]+/g);
+  let o = obj;
+  for (let i = 0; i < parts.length - 1; i++) o = o[/^\d+$/.test(parts[i]) ? +parts[i] : parts[i]];
+  o[parts[parts.length - 1]] = value;
+}
+
+function edited() {
+  recheck(true);
+  if (current.demo) return;
+  if (current.gold) { current.gold = false; const cb = $("#confirmBtn"); if (cb) cb.textContent = "この内容で確定"; }
+  clearTimeout(saveTimer);
+  const target = current;
+  saveTimer = setTimeout(async () => {
+    const rec = await db.getRecord(target.id);
+    if (!rec) return;
+    rec.receipt = clone(target.receipt); rec.credit_account = target.credit_account; rec.gold = target.gold;
+    await db.putRecord(rec);
+  }, 500);
+}
+
+// ---------------------------------------------------------------- 検算の表示
+function recheck() {
+  current.checks = runChecks(current.receipt, current.demo ? DEMO_TODAY : todayISO());
+  current.journal = buildJournal(current.receipt, current.credit_account || null);
+  renderChecks();
+  renderJournal();
+}
+
+function renderChecks() {
+  const c = current.checks;
+  const failed = c.equations.filter((e) => !e.ok && e.level !== "info");
+  const passed = c.equations.filter((e) => e.ok);
+  $("#summary").innerHTML = failed.length
+    ? `<div class="summary bad">検算 ${c.n_checks}件のうち ${failed.length}件が合いません<div class="muted">赤い項目を、写真の印字と見比べてください。</div></div>`
+    : `<div class="summary good">検算 ${c.n_checks}件、すべて一致<div class="muted">数字どうしの関係に矛盾はありません（勘定科目の正しさまでは確かめられません）。</div></div>`;
+  $("#findings").innerHTML = failed.map((e, i) => `<div class="finding ${e.level === "warn" ? "warn" : ""}" data-f="${i}">
+      <div class="ft">${esc(e.title)}</div><div class="fd">${esc(e.detail)}</div>
+      ${e.hint ? `<div class="fh">→ ${esc(e.hint)}</div>` : ""}</div>`).join("")
+    + (passed.length ? `<details class="passed"><summary>一致した検算（${passed.length}件）</summary>
+        ${passed.map((e) => `<div class="row">✓ ${esc(e.detail)}</div>`).join("")}</details>` : "");
+  $$(".finding").forEach((div) => (div.onclick = () => {
+    const e = failed[+div.dataset.f];
+    let first = null;
+    for (const p of e.suspects.length ? e.suspects : e.fields) {
+      const el = document.querySelector(`[data-path="${p}"]`) || document.querySelector(`[data-row="${p}"]`);
+      if (!el) continue;
+      const target = el.type === "checkbox" ? el.parentElement : el;
+      target.classList.remove("flash"); void target.offsetWidth; target.classList.add("flash");
+      first = first || target;
+    }
+    if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+  $$("#detailBody [data-path]").forEach((inp) => {
+    const target = inp.type === "checkbox" ? inp.parentElement : inp;
+    target.classList.remove("st-suspect", "st-doubt", "st-verified");
+    const st = c.field_status[inp.dataset.path];
+    if (st) target.classList.add("st-" + st);
+  });
+  $$("#detailBody .item[data-row]").forEach((d) => d.classList.toggle("st-row-suspect", c.field_status[d.dataset.row] === "suspect"));
+}
+
+function renderJournal() {
+  const j = current.journal, el = $("#journal");
+  if (!el) return;
+  if (!j.lines.length) { el.innerHTML = `<div class="muted">品目を読み取ると、ここに仕訳が表示されます</div>`; return; }
+  const credit = current.credit_account || j.credit_account;
+  const copts = CREDIT_ACCOUNTS.includes(credit) ? CREDIT_ACCOUNTS : [credit, ...CREDIT_ACCOUNTS];
+  el.innerHTML = `
+    <div class="muted">借方</div>
+    ${j.lines.map((l) => `<div class="jline"><div class="acc">${esc(l.debit_account)}</div><div class="amt">${yenFmt(l.amount)}</div>
+      <div class="meta">${esc(l.tax_category)}・${esc(l.invoice)}</div></div>`).join("")}
+    <div class="field" style="border-bottom:none;margin-top:6px"><label>貸方</label><select id="creditSel">
+      ${copts.map((a) => `<option ${a === credit ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+    <div class="muted">摘要：${esc(j.memo)}</div>
+    ${current.checks.n_fail ? `<div class="jcheck ng">✗ 上の検算で合わない項目があります。読み間違いを直すと、仕訳も正しくなります</div>` : ""}
+    ${j.checks.map((c) => `<div class="jcheck ${c.ok ? "ok" : "ng"}">${c.ok ? "✓" : "✗"} ${esc(c.title)}：${esc(c.detail)}</div>`).join("")}
+    ${j.notes.map((n) => `<div class="muted">・${esc(n)}</div>`).join("")}`;
+  $("#creditSel").onchange = (e) => { current.credit_account = e.target.value; edited(); };
+}
+
+// ---------------------------------------------------------------- 勘定科目の提案
+async function suggest() {
+  const target = current;
+  const btn = $("#suggestBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "提案中…"; }
+  const key = db.getSetting("apiKey");
+  let res = null, source = "ai", err = null;
+  if (key) {
+    try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, db.getSetting("model", DEFAULT_MODEL)); }
+    catch (e) { err = e.message; }
+  }
+  if (!res) {
+    source = "rule";
+    res = { items: (target.receipt.items || []).map((it, i) => {
+      const [account, reason] = ruleAccount(String(it.name || ""), target.receipt.store_name || "");
+      return { index: i, account, reason, confidence: "low", alternatives: [] };
+    }) };
+  }
+  for (const s of res.items) {
+    const it = target.receipt.items[s.index];
+    if (!it) continue;
+    Object.assign(it, { account: s.account, account_ai: s.account, account_reason: s.reason, account_conf: s.confidence,
+      account_alts: s.alternatives, account_src: source });
+  }
+  if (err) toast("AIの提案に失敗したので、かんたんなルールで推定しました：" + err, true, 7000);
+  if (!target.demo) {
+    const rec = await db.getRecord(target.id);
+    if (rec) { rec.receipt = clone(target.receipt); rec.accounts_ai = { ...res, source }; await db.putRecord(rec); }
+  }
+  if (current === target && !$("#detail").hidden) renderDetail();
+}
+
+// ---------------------------------------------------------------- 写真ビューア
+function openViewer(url) {
+  const v = $("#viewer");
+  $("img", v).src = url;
+  v.classList.remove("zoom");
+  v.hidden = false;
+  v.onclick = () => { if (v.classList.contains("zoom")) v.hidden = true; else v.classList.add("zoom"); };
+}
+
+// ---------------------------------------------------------------- 設定
+async function openSettings() {
+  showView("settings");
+  const key = db.getSetting("apiKey");
+  $("#keyInput").value = "";
+  $("#keyInput").type = "password";
+  $("#keyState").textContent = key ? `設定済み（…${key.slice(-4)}）` : "まだ設定されていません";
+  $("#modelSel").value = db.getSetting("model", DEFAULT_MODEL);
+  $("#ver").textContent = ` v${VERSION}`;
+  // 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく
+  const recs = await db.listRecords();
+  const gold = recs.filter((r) => r.gold).map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
+    .sort((a, b) => ((a.journal.date || "") + a.id < (b.journal.date || "") + b.id ? -1 : 1));
+  prepared = {
+    csv: gold.length ? toGenericCsv(gold) : null, csvCount: gold.length,
+    json: JSON.stringify(recs.map(({ image, ...rest }) => rest), null, 2),
+  };
+  $("#exportCsv").textContent = `確定した仕訳を CSV で書き出す（${gold.length}件）`;
+  $("#dataInfo").textContent = `読み取った領収書 ${recs.length}件（うち確定 ${gold.length}件）を、この端末に保存しています。`;
+}
+
+async function shareFile(name, text, type) {
+  const blob = new Blob([text], { type });
+  const file = new File([blob], name, { type });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) {
+    if (e.name === "AbortError") return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+const stamp = () => todayISO().replace(/-/g, "");
+
+// ---------------------------------------------------------------- デモ
+async function loadDemos() {
+  if (demos.length) return demos;
+  demos = [];
+  for (const n of [1, 2, 3]) {
+    const d = await (await fetch(`samples/demo${n}.json`)).json();
+    demos.push({ id: `demo${n}`, title: d.title, receipt: normalize(d.receipt), image_url: `samples/demo${n}.jpg` });
+  }
+  return demos;
+}
+
+// ---------------------------------------------------------------- 起動
+function init() {
+  $("#camInput").onchange = (e) => { handleFiles(e.target.files); e.target.value = ""; };
+  $("#libInput").onchange = (e) => { handleFiles(e.target.files); e.target.value = ""; };
+  $("#openSettings").onclick = openSettings;
+  $("#keyBannerBtn").onclick = openSettings;
+  $("#hideTip").onclick = () => { db.setSetting("hideTip", "1"); $("#installTip").hidden = true; };
+  $("#backBtn").onclick = goHome;
+  $("#settingsBack").onclick = goHome;
+  $("#demoBtn").onclick = async () => {
+    try {
+      const list = await loadDemos();
+      $("#demoList").innerHTML = `<h2>デモ（架空の領収書）</h2>` + list.map((d, i) => `<button class="hist" data-i="${i}">
+        <img src="${esc(d.image_url)}" alt=""><div class="grow"><div class="t">${esc(d.title)}</div>
+        <div class="s"><span class="badge demo">デモ</span></div></div></button>`).join("");
+      $$("#demoList .hist").forEach((b) => (b.onclick = () => openDemo(list[+b.dataset.i])));
+      $("#demoList").scrollIntoView({ behavior: "smooth" });
+    } catch (e) { toast("デモを読み込めませんでした", true); }
+  };
+  $("#keySave").onclick = () => {
+    const v = $("#keyInput").value.trim();
+    if (!v.startsWith("sk-ant-")) { toast("APIキーは sk-ant- で始まる文字列です", true); return; }
+    db.setSetting("apiKey", v);
+    $("#keyInput").value = "";
+    $("#keyState").textContent = `設定済み（…${v.slice(-4)}）`;
+    toast("APIキーを保存しました");
+  };
+  $("#keyShow").onclick = () => { const k = $("#keyInput"); k.type = k.type === "password" ? "text" : "password"; };
+  $("#modelSel").onchange = (e) => { db.setSetting("model", e.target.value); toast("モデルを変更しました"); };
+  $("#exportCsv").onclick = () => {
+    if (!prepared.csv) { toast("確定した領収書がまだありません", true); return; }
+    shareFile(`journal_${stamp()}.csv`, prepared.csv, "text/csv");
+  };
+  $("#exportJson").onclick = () => shareFile(`receipts_${stamp()}.json`, prepared.json || "[]", "application/json");
+  $("#clearData").onclick = async () => {
+    if (!confirm("この端末に保存した領収書をすべて削除します。元に戻せません。よろしいですか？")) return;
+    await db.clearAll(); toast("削除しました"); openSettings();
+  };
+  renderHome();
+}
+
+init();
