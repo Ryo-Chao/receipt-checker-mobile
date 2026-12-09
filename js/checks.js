@@ -78,6 +78,69 @@ export function todayISO() {
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
 }
 
+// 点数に数えない店がある品目（レジ袋・ショッパーなど）
+const BAG_KEYWORDS = ["袋", "バッグ", "ショッパ"];
+
+function taxExact(base, rate, basis) {
+  return basis === "gross" ? base * rate / (100 + rate) : base * rate / 100;
+}
+
+export function validTaxLines(r) {
+  return (r.tax_lines || []).map((tl, i) => [i, tl]).filter(([, tl]) => [8, 10].includes(num(tl.rate)));
+}
+
+// 税率ごとの行について、印字の「対象額」が税込か税抜かを、税額との関係から判断する（Python版 resolve_tax_lines と同じ）
+export function resolveTaxLines(r) {
+  const taxMode = r.tax_mode || "unknown";
+  const def = taxMode === "exclusive" ? "net" : taxMode === "inclusive" ? "gross" : null;
+  const lines = [];
+  for (const [i, tl] of validTaxLines(r)) {
+    const rate = num(tl.rate), base = num(tl.taxable_amount), tax = num(tl.tax_amount);
+    if (base === null) continue;
+    let opts, fit;
+    if (tax !== null) {
+      opts = ["gross", "net"].filter((b) => roundingCandidates(taxExact(base, rate, b)).includes(tax));
+      fit = opts.length > 0;
+      if (!opts.length) opts = [def || "gross"];
+    } else {
+      opts = [def]; fit = null;
+    }
+    lines.push({ i, rate, base, tax, fit, opts });
+  }
+  const grossOf = (ln, b) => b === "gross" ? ln.base : (b === "net" && ln.tax !== null ? ln.base + ln.tax : null);
+  const netOf = (ln, b) => b === "net" ? ln.base : (b === "gross" && ln.tax !== null ? ln.base - ln.tax : null);
+  let choice = null;
+  const total = num(r.total);
+  if (total !== null && lines.some((ln) => ln.opts.length > 1)) {
+    let combos = [[]];
+    for (const ln of lines) combos = combos.flatMap((c) => ln.opts.map((b) => [...c, b]));
+    for (const c of combos) {
+      const g = lines.map((ln, k) => grossOf(ln, c[k]));
+      if (!g.includes(null) && g.reduce((a, b) => a + b, 0) === total) { choice = c; break; }
+    }
+  }
+  return lines.map((ln, k) => {
+    let b;
+    if (choice) b = choice[k];
+    else if (ln.opts.length > 1 && ln.opts.includes(def)) b = def;
+    else b = ln.opts[0];
+    return { i: ln.i, rate: ln.rate, base: ln.base, tax: ln.tax, fit: ln.fit, basis: b, gross: grossOf(ln, b), net: netOf(ln, b) };
+  });
+}
+
+// 内税/外税を、AIの読み取りより数字の関係を優先して決める
+export function effectiveTaxMode(r) {
+  const subtotal = num(r.subtotal), total = num(r.total);
+  const adj = (r.adjustments || []).map((a) => num(a.amount)).filter((a) => a !== null).reduce((s, a) => s + a, 0);
+  const taxes = validTaxLines(r).map(([, tl]) => num(tl.tax_amount));
+  const taxsum = taxes.length && !taxes.includes(null) ? taxes.reduce((s, t) => s + t, 0) : null;
+  if (subtotal !== null && total !== null) {
+    if (subtotal + adj === total) return "inclusive";
+    if (taxsum !== null && subtotal + adj + taxsum === total) return "exclusive";
+  }
+  return r.tax_mode || "unknown";
+}
+
 function eq(id, title, fields, ok, detail, opt = {}) {
   return { id, title, fields: [...fields], ok, detail, level: opt.level || "error", hint: opt.hint ?? null,
            suspects: opt.suspects ? [...opt.suspects] : [], candidates: opt.candidates ? [...opt.candidates] : [] };
@@ -90,8 +153,10 @@ export function runChecks(r, today) {
   const eqs = [];
   const items = r.items || [];
   const adjustments = r.adjustments || [];
-  const taxLines = r.tax_lines || [];
-  const taxMode = r.tax_mode || "unknown";
+  const taxMode = effectiveTaxMode(r);
+  const lines = resolveTaxLines(r);
+  const validLines = validTaxLines(r);
+  const allBased = validLines.length > 0 && lines.length === validLines.length;
 
   const itemAmounts = items.map((it) => num(it.amount));
   const itemsOk = items.length > 0 && itemAmounts.every((a) => a !== null);
@@ -101,6 +166,8 @@ export function runChecks(r, today) {
   const itemFields = items.map((_, i) => `items[${i}].amount`);
 
   const subtotal = num(r.subtotal), total = num(r.total), paid = num(r.paid), change = num(r.change);
+  const taxes = validLines.map(([i, tl]) => [i, num(tl.tax_amount)]);
+  const taxsum = taxes.length && taxes.every(([, t]) => t !== null) ? taxes.reduce((s, [, t]) => s + t, 0) : null;
 
   // 1. 品目の合計 = 小計（小計がなければ合計）
   if (itemsOk) {
@@ -108,109 +175,131 @@ export function runChecks(r, today) {
     if (subtotal !== null) { tName = "小計"; tField = "subtotal"; target = subtotal; expected = itemsSum; }
     else if (total !== null && taxMode !== "exclusive") { tName = "合計"; tField = "total"; target = total; expected = itemsSum + adjSum; }
     if (target !== null) {
-      const diff = expected - target;
-      const ok = diff === 0;
+      let diff = expected - target;
+      let ok = diff === 0;
+      // 品目が税抜で印字され、小計（合計）が税込のレシート：品目の合計＋消費税＝小計 なら合っている
+      const known = taxes.filter(([, t]) => t !== null);
+      const ktax = known.reduce((s, [, t]) => s + t, 0);
+      const netItems = !ok && ktax !== 0 && diff + ktax === 0;
+      if (netItems) { ok = true; diff = 0; }
       let hint = null, suspects = [], cands = [];
       if (!ok) [hint, suspects, cands] = locateItemError(items, itemAmounts, diff);
-      const extra = tField === "total" && adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "";
+      let extra = tField === "total" && adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "";
+      if (netItems) extra += ` ＋ 消費税 ${yen(ktax)}（品目は税抜で印字）`;
       eqs.push(eq("items_sum", `品目の合計 ＝ ${tName}`,
-        [...itemFields, ...(tField === "total" ? adjFields : []), tField], ok,
+        [...itemFields, ...(tField === "total" ? adjFields : []), tField,
+         ...(netItems ? known.map(([i]) => `tax_lines[${i}].tax_amount`) : [])], ok,
         `品目の合計 ${yen(itemsSum)}${extra} ${ok ? "＝" : "≠"} ${tName} ${yen(target)}` + (ok ? "" : `（差 ${signed(diff)}円）`),
         { hint, suspects, candidates: cands }));
     }
   }
 
-  // 2. 小計 ＋ 値引等 ＝ 合計（内税のとき）
-  if (subtotal !== null && total !== null && taxMode !== "exclusive") {
-    const expected = subtotal + adjSum;
-    const ok = expected === total;
-    const label = `小計 ${yen(subtotal)}` + (adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "");
-    eqs.push(eq("subtotal_total", adjustments.length ? "小計 ＋ 値引等 ＝ 合計" : "小計 ＝ 合計",
-      ["subtotal", ...adjFields, "total"], ok,
-      `${label} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
+  // 2. 小計と合計（内税：小計＝合計、外税：小計＋消費税＝合計）
+  if (subtotal !== null && total !== null) {
+    if (taxMode !== "exclusive") {
+      const expected = subtotal + adjSum;
+      const ok = expected === total;
+      const label = `小計 ${yen(subtotal)}` + (adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "");
+      eqs.push(eq("subtotal_total", adjustments.length ? "小計 ＋ 値引等 ＝ 合計" : "小計 ＝ 合計",
+        ["subtotal", ...adjFields, "total"], ok,
+        `${label} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
+    } else if (taxsum !== null) {
+      const expected = subtotal + adjSum + taxsum;
+      const ok = expected === total;
+      const label = `小計 ${yen(subtotal)}` + (adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "") + ` ＋ 消費税 ${yen(taxsum)}`;
+      eqs.push(eq("subtotal_tax_total", adjustments.length ? "小計 ＋ 値引等 ＋ 消費税 ＝ 合計" : "小計 ＋ 消費税 ＝ 合計",
+        ["subtotal", ...adjFields, ...taxes.map(([i]) => `tax_lines[${i}].tax_amount`), "total"], ok,
+        `${label} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
+    }
   }
 
-  // 3. 税率ごとの対象額と税額
-  const bases = [];
-  taxLines.forEach((tl, i) => {
-    const rate = num(tl.rate), base = num(tl.taxable_amount), tax = num(tl.tax_amount);
-    if (rate !== 8 && rate !== 10) return;
-    if (base !== null) bases.push([i, rate, base, tax]);
-    if (base !== null && tax !== null && (taxMode === "inclusive" || taxMode === "exclusive")) {
-      const exact = taxMode === "inclusive" ? base * rate / (100 + rate) : base * rate / 100;
-      const formula = taxMode === "inclusive" ? `${yen(base)} × ${rate}/${100 + rate}` : `${yen(base)} × ${rate}/100`;
+  // 3. 税率ごとの対象額と税額（対象額が税込でも税抜でもよい）
+  for (const ln of lines) {
+    const { rate, base, tax, i } = ln;
+    if (tax === null) continue;
+    let detail;
+    if (ln.fit) {
+      const b = ln.basis;
+      const exact = taxExact(base, rate, b);
       const cands = roundingCandidates(exact);
-      const ok = cands.includes(tax);
-      eqs.push(eq(`tax_amount_${i}`, `${rate}%の税額`,
-        [`tax_lines[${i}].taxable_amount`, `tax_lines[${i}].tax_amount`], ok,
-        `${formula} ＝ ${fmt2(exact)}円 → 端数処理後 ${cands.map(fmt).join("/")}円、印字は ${yen(tax)}` + (ok ? "" : "（合わない）")));
+      const kind = b === "gross" ? "税込" : "税抜";
+      const frac = b === "gross" ? `${rate}/${100 + rate}` : `${rate}/100`;
+      detail = `${yen(base)}（${kind}）× ${frac} ＝ ${fmt2(exact)}円 → 端数処理後 ${cands.map(fmt).join("/")}円、印字は ${yen(tax)}`;
+    } else {
+      const eg = taxExact(base, rate, "gross"), en = taxExact(base, rate, "net");
+      detail = `${yen(base)} を税込とみると × ${rate}/${100 + rate} ＝ ${fmt2(eg)}円、税抜とみると × ${rate}/100 ＝ ${fmt2(en)}円。印字は ${yen(tax)}（どちらにも合わない）`;
     }
-  });
+    eqs.push(eq(`tax_amount_${i}`, `${rate}%の税額`,
+      [`tax_lines[${i}].taxable_amount`, `tax_lines[${i}].tax_amount`], Boolean(ln.fit), detail));
+  }
 
-  // 3b. 対象額の印字がないとき
-  const validLines = taxLines.map((tl, i) => [i, tl]).filter(([, tl]) => [8, 10].includes(num(tl.rate)));
+  // 3b. 対象額の印字がないとき：合計や品目から対象額を推定して税額を確かめる
   for (const [i, tl] of validLines) {
     const rate = num(tl.rate), base = num(tl.taxable_amount), tax = num(tl.tax_amount);
-    if (base !== null || tax === null || !(taxMode === "inclusive" || taxMode === "exclusive")) continue;
-    let est = null, src = null, fields = [];
+    if (base !== null || tax === null) continue;
+    const options = [];
     if (validLines.length === 1) {
-      if (taxMode === "inclusive" && total !== null) { est = total; src = "合計"; fields = ["total"]; }
-      else if (taxMode === "exclusive" && subtotal !== null) { est = subtotal + adjSum; src = "小計"; fields = ["subtotal", ...adjFields]; }
+      if (taxMode !== "exclusive" && total !== null) options.push(["合計", total, "gross", ["total"]]);
+      if (taxMode !== "inclusive" && subtotal !== null) options.push(["小計", subtotal + adjSum, "net", ["subtotal", ...adjFields]]);
     } else if (itemsOk && !adjustments.length) {
       const group = itemAmounts.map((a, j) => [j, a]).filter(([j]) => isMark(items[j]) === (rate === 8));
       if (group.length) {
-        est = group.reduce((s, [, a]) => s + a, 0);
-        src = rate === 8 ? "※印の品目の合計" : "※印なしの品目の合計";
-        fields = group.map(([j]) => `items[${j}].amount`);
+        const src = rate === 8 ? "※印の品目の合計" : "※印なしの品目の合計";
+        const fields = group.map(([j]) => `items[${j}].amount`);
+        const est = group.reduce((s, [, a]) => s + a, 0);
+        if (taxMode !== "exclusive") options.push([src, est, "gross", fields]);
+        if (taxMode !== "inclusive") options.push([src, est, "net", fields]);
       }
     }
-    if (est === null) continue;
-    const exact = taxMode === "inclusive" ? est * rate / (100 + rate) : est * rate / 100;
-    const frac = taxMode === "inclusive" ? `${rate}/${100 + rate}` : `${rate}/100`;
+    if (!options.length) continue;
+    const hit = options.find((o) => roundingCandidates(taxExact(o[1], rate, o[2])).includes(tax)) || null;
+    const [src, est, b, fields] = hit || options[0];
+    const exact = taxExact(est, rate, b);
+    const frac = b === "gross" ? `${rate}/${100 + rate}` : `${rate}/100`;
     const cands = roundingCandidates(exact);
-    const ok = cands.includes(tax);
     eqs.push(eq(`tax_amount_est_${i}`, `${rate}%の税額（対象額の印字なし：${src}から計算）`,
-      [...fields, `tax_lines[${i}].tax_amount`], ok,
-      `${src} ${yen(est)} × ${frac} ＝ ${fmt2(exact)}円 → 端数処理後 ${cands.map(fmt).join("/")}円、印字は ${yen(tax)}` + (ok ? "" : "（合わない）")));
+      [...fields, `tax_lines[${i}].tax_amount`], hit !== null,
+      `${src} ${yen(est)} × ${frac} ＝ ${fmt2(exact)}円 → 端数処理後 ${cands.map(fmt).join("/")}円、印字は ${yen(tax)}` + (hit ? "" : "（合わない）")));
   }
 
-  // 4. 税率ごとの対象額の合計 ＝ 合計
-  if (bases.length && total !== null && (taxMode === "inclusive" || taxMode === "exclusive")) {
-    const baseSum = bases.reduce((s, b) => s + b[2], 0);
-    let fields = bases.map(([i]) => `tax_lines[${i}].taxable_amount`);
-    let expected = null, text = "";
-    if (taxMode === "inclusive") {
-      expected = baseSum;
-      text = bases.map(([, r_, b]) => `${r_}%対象 ${yen(b)}`).join(" ＋ ");
-    } else if (!bases.some((b) => b[3] === null)) {
-      expected = baseSum + bases.reduce((s, b) => s + b[3], 0);
-      fields = fields.concat(bases.map(([i]) => `tax_lines[${i}].tax_amount`));
-      text = bases.map(([, r_, b, t]) => `${r_}%対象 ${yen(b)} ＋ 税 ${yen(t)}`).join(" ＋ ");
-    }
-    if (expected !== null) {
-      const ok = expected === total;
-      eqs.push(eq("bases_total", "税率ごとの金額の合計 ＝ 合計", [...fields, "total"], ok,
-        `${text} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
-    }
-    if (taxMode === "exclusive" && subtotal !== null) {
-      const ok = baseSum === subtotal + adjSum;
-      eqs.push(eq("bases_subtotal", "税抜の対象額の合計 ＝ 小計",
-        [...bases.map(([i]) => `tax_lines[${i}].taxable_amount`), "subtotal", ...adjFields], ok,
-        `対象額の合計 ${yen(baseSum)} ${ok ? "＝" : "≠"} 小計 ${yen(subtotal + adjSum)}`));
-    }
+  // 4. 税率ごとの金額（税込）の合計 ＝ 合計
+  if (allBased && total !== null && lines.every((ln) => ln.gross !== null)) {
+    const gsum = lines.reduce((s, ln) => s + ln.gross, 0);
+    const fields = [...lines.map((ln) => `tax_lines[${ln.i}].taxable_amount`),
+      ...lines.filter((ln) => ln.basis === "net").map((ln) => `tax_lines[${ln.i}].tax_amount`)];
+    const text = lines.map((ln) => ln.basis === "gross" ? `${ln.rate}%対象 ${yen(ln.base)}`
+      : `${ln.rate}%対象 ${yen(ln.base)} ＋ 税 ${yen(ln.tax)}`).join(" ＋ ");
+    const ok = gsum === total;
+    eqs.push(eq("bases_total", "税率ごとの金額の合計 ＝ 合計", [...fields, "total"], ok,
+      `${text} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(gsum - total)}円）`)));
+  }
+  if (allBased && taxMode === "exclusive" && subtotal !== null && lines.every((ln) => ln.net !== null)) {
+    const nsum = lines.reduce((s, ln) => s + ln.net, 0);
+    const fields = [...lines.map((ln) => `tax_lines[${ln.i}].taxable_amount`),
+      ...lines.filter((ln) => ln.basis === "gross").map((ln) => `tax_lines[${ln.i}].tax_amount`)];
+    const ok = nsum === subtotal + adjSum;
+    eqs.push(eq("bases_subtotal", "税抜の対象額の合計 ＝ 小計", [...fields, "subtotal", ...adjFields], ok,
+      `税抜の対象額の合計 ${yen(nsum)} ${ok ? "＝" : "≠"} 小計 ${yen(subtotal + adjSum)}`));
   }
 
   // 5. ※印（軽減税率）の品目の合計 ＝ 8%対象額
-  if (itemsOk && bases.length && (taxMode === "inclusive" || taxMode === "exclusive") && !adjustments.length) {
+  if (itemsOk && lines.length && !adjustments.length) {
     const byRate = {};
-    for (const [i, r_, b] of bases) byRate[r_] = [i, b];
+    for (const ln of lines) if (ln.basis !== null) byRate[ln.rate] = ln;
     const reducedSum = itemAmounts.reduce((s, a, j) => s + (isMark(items[j]) ? a : 0), 0);
     const standardSum = itemAmounts.reduce((s, a, j) => s + (isMark(items[j]) ? 0 : a), 0);
     const markFields = items.map((_, i) => `items[${i}].reduced_rate_mark`);
     for (const [rate, s, label] of [[8, reducedSum, "※印の品目"], [10, standardSum, "※印なしの品目"]]) {
       if (!(rate in byRate)) continue;
-      const [i, b] = byRate[rate];
-      const ok = s === b;
+      const ln = byRate[rate];
+      const i = ln.i;
+      // 品目の金額は、外税のレシートなら税抜、内税なら税込で印字されることが多い。どちらに合ってもよい
+      let primary = taxMode === "exclusive" ? ln.net : ln.gross;
+      if (primary === null) primary = ln.base;
+      const ok = [ln.gross, ln.net].filter((v) => v !== null).includes(s);
+      const b = ok ? s : primary;
+      const kind = b === ln.gross ? "税込" : "税抜";
+      const derived = b !== ln.base;
       let hint = null, suspects = [], cands = [];
       if (!ok) {
         const d = s - b;
@@ -229,14 +318,14 @@ export function runChecks(r, today) {
       }
       const amountFields = items.map((it, j) => [it, j]).filter(([it]) => isMark(it) === (rate === 8)).map(([, j]) => `items[${j}].amount`);
       eqs.push(eq(`rate_split_${rate}`, `${label}の合計 ＝ ${rate}%対象額`,
-        [...markFields, ...amountFields, `tax_lines[${i}].taxable_amount`], ok,
-        `${label}の合計 ${yen(s)} ${ok ? "＝" : "≠"} ${rate}%対象額 ${yen(b)}` + (ok ? "" : `（差 ${signed(s - b)}円）`),
+        [...markFields, ...amountFields, `tax_lines[${i}].taxable_amount`, ...(derived ? [`tax_lines[${i}].tax_amount`] : [])], ok,
+        `${label}の合計 ${yen(s)} ${ok ? "＝" : "≠"} ${rate}%対象額（${kind}）${yen(b)}` + (ok ? "" : `（差 ${signed(s - b)}円）`),
         { hint, suspects, candidates: cands }));
     }
   }
 
   // 6. お預り − お釣り ＝ 合計
-  if (paid !== null && total !== null) {
+  if (paid !== null && paid !== 0 && total !== null) {  // お預り0円は現金以外の支払い
     const ch = change !== null ? change : 0;
     const ok = paid - ch === total;
     eqs.push(eq("paid_change", "お預り − お釣り ＝ 合計",
@@ -247,14 +336,25 @@ export function runChecks(r, today) {
   // 7. 点数 ＝ 品目の数
   const count = num(r.item_count_printed);
   if (count !== null && items.length) {
-    let n = 0;
-    items.forEach((it, j) => {
-      const a = itemAmounts[j];
-      if (a !== null && a < 0) return;
-      const q = num(it.quantity);
-      n += q && q > 0 ? q : 1;
-    });
-    const ok = n === count;
+    // 0円の行（セットの内訳・無料オプション）やレジ袋を点数に入れるかは店によって違うので、どの数え方でもよい
+    const counts = [];
+    for (const skipZero of [false, true]) {
+      for (const skipBag of [false, true]) {
+        let c = 0;
+        items.forEach((it, j) => {
+          const a = itemAmounts[j];
+          if (a !== null && a < 0) return;
+          if (skipZero && a === 0) return;
+          if (skipBag && BAG_KEYWORDS.some((k) => String(it.name || "").includes(k))) return;
+          const q = num(it.quantity);
+          c += q && q > 0 ? q : 1;
+        });
+        counts.push(c);
+      }
+    }
+    let n = counts[0];
+    const ok = counts.includes(count);
+    if (ok) n = count;
     eqs.push(eq("item_count", "点数 ＝ 品目の数",
       ["item_count_printed", ...items.map((_, i) => `items[${i}].quantity`)], ok,
       `読み取った品目 ${n}点 ${ok ? "＝" : "≠"} 印字の点数 ${count}点`,

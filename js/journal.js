@@ -1,5 +1,6 @@
 // 領収書から仕訳を作り、CSVを書き出す（PC版 journal.py と同じ内容を JavaScript に移したもの）
 // 前提：課税事業者・本則課税・税込経理。登録番号が印字されていれば「適格」とみなす。
+import { resolveTaxLines } from "./checks.js";
 
 export const DEFAULT_ACCOUNTS = [
   "消耗品費", "事務用品費", "会議費", "交際費", "福利厚生費", "旅費交通費", "通信費",
@@ -88,9 +89,44 @@ export function defaultCreditAccount(pm) {
   return ["未払金", `支払方法が「${pm}」のため、立替・後払いとして未払金にしました（会社の運用に合わせて変更してください）`];
 }
 
+// 税率ごとの金額（税込）。印字の対象額があればそれを使う（Python版 rate_totals と同じ）
+export function rateTotals(receipt) {
+  const items = receipt.items || [];
+  const total = num(receipt.total);
+  const notes = [];
+  const rateOf = (it) => (it.reduced_rate_mark ? 8 : 10);
+  const itemSum = { 8: 0, 10: 0 };
+  for (const it of items) { const a = num(it.amount); if (a !== null) itemSum[rateOf(it)] += a; }
+  const linesByRate = {};
+  // 印字の対象額が税込か税抜かは、税額との関係から判断する（checks.js resolveTaxLines）
+  const resolved = resolveTaxLines(receipt);
+  for (const ln of resolved) linesByRate[ln.rate] = ln.gross !== null ? ln.gross : ln.base;
+  const printedOk = resolved.length > 0 && total !== null && resolved.every((ln) => ln.gross !== null)
+    && resolved.reduce((s, ln) => s + ln.gross, 0) === total;
+  // 印字の税率ごとの金額が合計と一致する → それだけを使う（※印の読み違いがあっても金額は崩れない）
+  const present = printedOk ? [8, 10].filter((r) => r in linesByRate)
+    : [8, 10].filter((r) => itemSum[r] !== 0 || r in linesByRate);
+  const rateTotal = {};
+  for (const r of present) {
+    if (r in linesByRate) rateTotal[r] = linesByRate[r];
+    else if (present.length === 1 && total !== null) {
+      rateTotal[r] = total;
+      notes.push(`${r}%の対象額の印字がないため、合計を${r}%の金額としました`);
+    } else {
+      rateTotal[r] = itemSum[r];
+      notes.push(`${r}%の対象額の印字がないため、品目の合計を使いました`);
+    }
+  }
+  if (!present.length && total) {
+    // 品目も税率も読めない（クレジット売上票など）：合計を10%として仮置きする
+    rateTotal[10] = total;
+    notes.push("税率が読み取れないため、合計を10%の金額として仮置きしました（要確認）");
+  }
+  return [rateTotal, notes];
+}
+
 export function buildJournal(receipt, creditAccount = null) {
   const items = receipt.items || [];
-  const taxMode = receipt.tax_mode || "unknown";
   const total = num(receipt.total);
   const notes = [];
   const isMark = (it) => !!it.reduced_rate_mark;
@@ -110,25 +146,9 @@ export function buildJournal(receipt, creditAccount = null) {
 
   // 2) 税率ごとの金額（税込）
   const rateOf = (it) => (isMark(it) ? 8 : 10);
-  const itemSum = { 8: 0, 10: 0 };
-  for (const it of items) { const a = num(it.amount); if (a !== null) itemSum[rateOf(it)] += a; }
-  const linesByRate = {};
-  for (const tl of receipt.tax_lines || []) {
-    const r = num(tl.rate), base = num(tl.taxable_amount), tax = num(tl.tax_amount);
-    if ((r === 8 || r === 10) && base !== null) linesByRate[r] = base + (taxMode === "exclusive" ? (tax || 0) : 0);
-  }
-  const present = [8, 10].filter((r) => itemSum[r] !== 0 || r in linesByRate);
-  const rateTotal = {};
-  for (const r of present) {
-    if (r in linesByRate) rateTotal[r] = linesByRate[r];
-    else if (present.length === 1 && total !== null) {
-      rateTotal[r] = total;
-      notes.push(`${r}%の対象額の印字がないため、合計を${r}%の金額としました`);
-    } else {
-      rateTotal[r] = itemSum[r];
-      notes.push(`${r}%の対象額の印字がないため、品目の合計を使いました`);
-    }
-  }
+  const [rateTotal, rateNotes] = rateTotals(receipt);
+  notes.push(...rateNotes);
+  const present = [8, 10].filter((r) => r in rateTotal);
 
   // 3) 税率ごとに、勘定科目別に按分
   const inv = invoiceLabel(receipt);
