@@ -13,7 +13,7 @@ const FIELD_LABELS = {
 // 軽減税率(8%)になりにくい品目のキーワード（※が付いていたら要確認）
 const NON_REDUCED_KEYWORDS = [
   "ビール", "発泡酒", "酒", "ワイン", "焼酎", "ハイボール", "チューハイ", "サワー",
-  "ウイスキー", "日本酒", "梅酒", "みりん", "レジ袋", "袋", "電池", "洗剤", "ティッシュ",
+  "ウイスキー", "日本酒", "梅酒", "みりん", "レジ袋", "ポリ袋", "ごみ袋", "ゴミ袋", "紙袋", "電池", "洗剤", "ティッシュ",
   "歯ブラシ", "シャンプー", "マスク", "ボールペン", "ノート", "タバコ", "たばこ",
   "医薬", "サプリ", "切手", "はがき", "ハガキ", "収入印紙", "雑誌",
 ];
@@ -79,7 +79,7 @@ export function todayISO() {
 }
 
 // 点数に数えない店がある品目（レジ袋・ショッパーなど）
-const BAG_KEYWORDS = ["袋", "バッグ", "ショッパ"];
+const BAG_KEYWORDS = ["レジ袋", "レジブクロ", "バッグ", "ショッパ"];
 
 function taxExact(base, rate, basis) {
   return basis === "gross" ? base * rate / (100 + rate) : base * rate / 100;
@@ -197,11 +197,21 @@ export function runChecks(r, today) {
   // 2. 小計と合計（内税：小計＝合計、外税：小計＋消費税＝合計）
   if (subtotal !== null && total !== null) {
     if (taxMode !== "exclusive") {
-      const expected = subtotal + adjSum;
-      const ok = expected === total;
-      const label = `小計 ${yen(subtotal)}` + (adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "");
-      eqs.push(eq("subtotal_total", adjustments.length ? "小計 ＋ 値引等 ＝ 合計" : "小計 ＝ 合計",
-        ["subtotal", ...adjFields, "total"], ok,
+      let expected = subtotal + adjSum;
+      let ok = expected === total;
+      let label = `小計 ${yen(subtotal)}` + (adjustments.length ? ` ＋ 値引等 ${yen(adjSum)}` : "");
+      let title = adjustments.length ? "小計 ＋ 値引等 ＝ 合計" : "小計 ＝ 合計";
+      let fields = ["subtotal", ...adjFields, "total"];
+      // 内税と外税が混ざったレシート（例：料理は内税、飲み物は外税）：小計 ＋ 外税 ＝ 合計
+      const ext = lines.filter((ln) => ln.basis === "net" && ln.tax !== null);
+      const extSum = ext.reduce((a, ln) => a + ln.tax, 0);
+      if (!ok && ext.length && lines.some((ln) => ln.basis === "gross") && expected + extSum === total) {
+        ok = true; expected += extSum;
+        label += ` ＋ 外税 ${yen(extSum)}`;
+        title = title.replace(" ＝ 合計", " ＋ 外税 ＝ 合計");
+        fields = ["subtotal", ...adjFields, ...ext.map((ln) => `tax_lines[${ln.i}].tax_amount`), "total"];
+      }
+      eqs.push(eq("subtotal_total", title, fields, ok,
         `${label} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
     } else if (taxsum !== null) {
       const expected = subtotal + adjSum + taxsum;
@@ -210,6 +220,19 @@ export function runChecks(r, today) {
       eqs.push(eq("subtotal_tax_total", adjustments.length ? "小計 ＋ 値引等 ＋ 消費税 ＝ 合計" : "小計 ＋ 消費税 ＝ 合計",
         ["subtotal", ...adjFields, ...taxes.map(([i]) => `tax_lines[${i}].tax_amount`), "total"], ok,
         `${label} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(expected - total)}円）`)));
+    } else if (subtotal + adjSum !== total) {
+      // 外税なのに、消費税の額が読み取れていない税率がある
+      const known = taxes.filter(([, t]) => t !== null);
+      const ktax = known.reduce((a, [, t]) => a + t, 0);
+      const ok = subtotal + adjSum + ktax === total;
+      const diff = total - subtotal - adjSum;
+      let detail;
+      if (ok) detail = `小計 ${yen(subtotal + adjSum)} ＋ 消費税 ${yen(ktax)} ＝ 合計 ${yen(total)}（税額の印字がない税率あり）`;
+      else if (!known.length) detail = `小計 ${yen(subtotal + adjSum)} と合計 ${yen(total)} の差 ${signed(diff)}円 にあたる消費税が、読み取れていない`;
+      else detail = `小計 ${yen(subtotal + adjSum)} と合計 ${yen(total)} の差 ${signed(diff)}円 に対して、読み取れた消費税は ${yen(ktax)}`;
+      const tf = taxes.map(([i]) => `tax_lines[${i}].tax_amount`);
+      eqs.push(eq("subtotal_tax_total", "小計 ＋ 消費税 ＝ 合計",
+        ["subtotal", ...adjFields, ...(tf.length ? tf : ["tax_lines"]), "total"], ok, detail));
     }
   }
 
@@ -265,11 +288,15 @@ export function runChecks(r, today) {
   // 4. 税率ごとの金額（税込）の合計 ＝ 合計
   if (allBased && total !== null && lines.every((ln) => ln.gross !== null)) {
     const gsum = lines.reduce((s, ln) => s + ln.gross, 0);
-    const fields = [...lines.map((ln) => `tax_lines[${ln.i}].taxable_amount`),
+    let fields = [...lines.map((ln) => `tax_lines[${ln.i}].taxable_amount`),
       ...lines.filter((ln) => ln.basis === "net").map((ln) => `tax_lines[${ln.i}].tax_amount`)];
-    const text = lines.map((ln) => ln.basis === "gross" ? `${ln.rate}%対象 ${yen(ln.base)}`
+    let text = lines.map((ln) => ln.basis === "gross" ? `${ln.rate}%対象 ${yen(ln.base)}`
       : `${ln.rate}%対象 ${yen(ln.base)} ＋ 税 ${yen(ln.tax)}`).join(" ＋ ");
-    const ok = gsum === total;
+    let ok = gsum === total;
+    if (!ok && adjustments.length && gsum + adjSum === total) {
+      // 税を計算した後の値引（端数値引など）
+      ok = true; text += ` ＋ 値引等 ${yen(adjSum)}`; fields = [...fields, ...adjFields];
+    }
     eqs.push(eq("bases_total", "税率ごとの金額の合計 ＝ 合計", [...fields, "total"], ok,
       `${text} ${ok ? "＝" : "≠"} 合計 ${yen(total)}` + (ok ? "" : `（差 ${signed(gsum - total)}円）`)));
   }
@@ -277,28 +304,42 @@ export function runChecks(r, today) {
     const nsum = lines.reduce((s, ln) => s + ln.net, 0);
     const fields = [...lines.map((ln) => `tax_lines[${ln.i}].taxable_amount`),
       ...lines.filter((ln) => ln.basis === "gross").map((ln) => `tax_lines[${ln.i}].tax_amount`)];
-    const ok = nsum === subtotal + adjSum;
+    let target = subtotal + adjSum;
+    if (nsum !== target && adjustments.length && nsum === subtotal) target = subtotal;  // 値引が税の計算の後にある
+    const ok = nsum === target;
     eqs.push(eq("bases_subtotal", "税抜の対象額の合計 ＝ 小計", [...fields, "subtotal", ...adjFields], ok,
-      `税抜の対象額の合計 ${yen(nsum)} ${ok ? "＝" : "≠"} 小計 ${yen(subtotal + adjSum)}`));
+      `税抜の対象額の合計 ${yen(nsum)} ${ok ? "＝" : "≠"} 小計 ${yen(target)}`));
   }
 
   // 5. ※印（軽減税率）の品目の合計 ＝ 8%対象額
   if (itemsOk && lines.length && !adjustments.length) {
+    // 同じ税率の欄が2つある（内税分と外税分など）ときは合わせて比べる
+    const groups = {};
+    for (const ln of lines) (groups[ln.rate] = groups[ln.rate] || []).push(ln);
     const byRate = {};
-    for (const ln of lines) if (ln.basis !== null) byRate[ln.rate] = ln;
-    const reducedSum = itemAmounts.reduce((s, a, j) => s + (isMark(items[j]) ? a : 0), 0);
-    const standardSum = itemAmounts.reduce((s, a, j) => s + (isMark(items[j]) ? 0 : a), 0);
+    for (const [r_, g] of Object.entries(groups)) {
+      if (!g.every((x) => x.basis !== null)) continue;
+      byRate[r_] = { idx: g.map((x) => x.i), base: g.reduce((a, x) => a + x.base, 0),
+        gross: g.every((x) => x.gross !== null) ? g.reduce((a, x) => a + x.gross, 0) : null,
+        net: g.every((x) => x.net !== null) ? g.reduce((a, x) => a + x.net, 0) : null };
+    }
+    // 8%の欄しかなく、※印の付いた品目が1つもない → 全品目が8%（印を付けない店がある）
+    const rk = Object.keys(byRate);
+    const only8 = rk.length === 1 && rk[0] === "8" && new Set(lines.map((ln) => ln.rate)).size === 1 && !items.some(isMark);
+    const in8 = only8 ? () => true : (it) => isMark(it);
+    const reducedSum = itemAmounts.reduce((s, a, j) => s + (in8(items[j]) ? a : 0), 0);
+    const standardSum = itemAmounts.reduce((s, a, j) => s + (in8(items[j]) ? 0 : a), 0);
     const markFields = items.map((_, i) => `items[${i}].reduced_rate_mark`);
-    for (const [rate, s, label] of [[8, reducedSum, "※印の品目"], [10, standardSum, "※印なしの品目"]]) {
+    for (const [rate, s, label] of [[8, reducedSum, only8 ? "全品目" : "※印の品目"], [10, standardSum, "※印なしの品目"]]) {
       if (!(rate in byRate)) continue;
       const ln = byRate[rate];
-      const i = ln.i;
+      const idx = ln.idx;
       // 品目の金額は、外税のレシートなら税抜、内税なら税込で印字されることが多い。どちらに合ってもよい
       let primary = taxMode === "exclusive" ? ln.net : ln.gross;
       if (primary === null) primary = ln.base;
-      const ok = [ln.gross, ln.net].filter((v) => v !== null).includes(s);
+      const ok = [ln.gross, ln.net, ln.base].filter((v) => v !== null).includes(s);
       const b = ok ? s : primary;
-      const kind = b === ln.gross ? "税込" : "税抜";
+      const kind = b === ln.gross ? "税込" : (b === ln.net ? "税抜" : "印字どおり");
       const derived = b !== ln.base;
       let hint = null, suspects = [], cands = [];
       if (!ok) {
@@ -309,24 +350,32 @@ export function runChecks(r, today) {
           const it = items[j];
           if (a === Math.abs(d) && isMark(it) === wantMark)
             cands.push([`items[${j}].reduced_rate_mark`, `「${it.name}」${yen(a)} の※印の${act}なら合う`]);
-          const inGroup = isMark(it) === (rate === 8);
+          const inGroup = in8(it) === (rate === 8);
           if (inGroup && a - d !== a && singleDigitChange(a, a - d))
             cands.push([`items[${j}].amount`, `「${it.name}」${yen(a)} が本当は ${yen(a - d)} なら合う（1桁の読み間違い）`]);
         });
         if (cands.length) [hint, suspects, cands] = candsToHint(cands);
         else hint = "※印の読み落とし・読み過ぎ、または品目金額の読み間違いの可能性";
       }
-      const amountFields = items.map((it, j) => [it, j]).filter(([it]) => isMark(it) === (rate === 8)).map(([, j]) => `items[${j}].amount`);
+      const amountFields = items.map((it, j) => [it, j]).filter(([it]) => in8(it) === (rate === 8)).map(([, j]) => `items[${j}].amount`);
       eqs.push(eq(`rate_split_${rate}`, `${label}の合計 ＝ ${rate}%対象額`,
-        [...markFields, ...amountFields, `tax_lines[${i}].taxable_amount`, ...(derived ? [`tax_lines[${i}].tax_amount`] : [])], ok,
+        [...markFields, ...amountFields, ...idx.map((i) => `tax_lines[${i}].taxable_amount`),
+         ...(derived ? idx.map((i) => `tax_lines[${i}].tax_amount`) : [])], ok,
         `${label}の合計 ${yen(s)} ${ok ? "＝" : "≠"} ${rate}%対象額（${kind}）${yen(b)}` + (ok ? "" : `（差 ${signed(s - b)}円）`),
         { hint, suspects, candidates: cands }));
     }
   }
 
+  // 5b. 合計が空欄
+  if (total === null) {
+    eqs.push(eq("total_missing", "合計が読み取れている", ["total"], false,
+      "合計が空欄。レシートの支払金額を確かめてください", { level: "warn" }));
+  }
+
   // 6. お預り − お釣り ＝ 合計
-  if (paid !== null && paid !== 0 && total !== null) {  // お預り0円は現金以外の支払い
-    const ch = change !== null ? change : 0;
+  const ch = change !== null ? change : 0;
+  // お預り0円は現金以外の支払い。お預り−お釣りが合計より少ないのは、ポイント・金券などとの併用払い
+  if (paid !== null && paid !== 0 && total !== null && paid - ch >= total) {
     const ok = paid - ch === total;
     eqs.push(eq("paid_change", "お預り − お釣り ＝ 合計",
       change !== null ? ["paid", "change", "total"] : ["paid", "total"], ok,
@@ -344,7 +393,7 @@ export function runChecks(r, today) {
         items.forEach((it, j) => {
           const a = itemAmounts[j];
           if (a !== null && a < 0) return;
-          if (skipZero && a === 0) return;
+          if (skipZero && !a) return;  // 0円や金額のない行（セットの内訳など）
           if (skipBag && BAG_KEYWORDS.some((k) => String(it.name || "").includes(k))) return;
           const q = num(it.quantity);
           c += q && q > 0 ? q : 1;

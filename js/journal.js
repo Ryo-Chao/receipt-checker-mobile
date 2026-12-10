@@ -100,9 +100,16 @@ export function rateTotals(receipt) {
   const linesByRate = {};
   // 印字の対象額が税込か税抜かは、税額との関係から判断する（checks.js resolveTaxLines）
   const resolved = resolveTaxLines(receipt);
-  for (const ln of resolved) linesByRate[ln.rate] = ln.gross !== null ? ln.gross : ln.base;
-  const printedOk = resolved.length > 0 && total !== null && resolved.every((ln) => ln.gross !== null)
+  // 同じ税率の欄が2つ（内税分と外税分など）あれば足す
+  for (const ln of resolved) linesByRate[ln.rate] = (linesByRate[ln.rate] || 0) + (ln.gross !== null ? ln.gross : ln.base);
+  let printedOk = resolved.length > 0 && total !== null && resolved.every((ln) => ln.gross !== null)
     && resolved.reduce((s, ln) => s + ln.gross, 0) === total;
+  const adj = (receipt.adjustments || []).map((x) => num(x.amount)).filter((a) => a !== null).reduce((s, a) => s + a, 0);
+  let postAdj = 0;
+  if (!printedOk && adj && resolved.length && total !== null && resolved.every((ln) => ln.gross !== null)
+      && resolved.reduce((s, ln) => s + ln.gross, 0) + adj === total) {
+    printedOk = true; postAdj = adj;  // 税を計算した後の値引（端数値引など）
+  }
   // 印字の税率ごとの金額が合計と一致する → それだけを使う（※印の読み違いがあっても金額は崩れない）
   const present = printedOk ? [8, 10].filter((r) => r in linesByRate)
     : [8, 10].filter((r) => itemSum[r] !== 0 || r in linesByRate);
@@ -116,6 +123,12 @@ export function rateTotals(receipt) {
       rateTotal[r] = itemSum[r];
       notes.push(`${r}%の対象額の印字がないため、品目の合計を使いました`);
     }
+  }
+  if (postAdj) {
+    let r = null;
+    for (const k of [8, 10]) if (k in rateTotal && (r === null || rateTotal[k] > rateTotal[r])) r = k;
+    rateTotal[r] += postAdj;
+    notes.push(`税の計算後の値引 ${(postAdj >= 0 ? "+" : "") + fmt(postAdj)}円 を${r}%の金額に含めました`);
   }
   if (!present.length && total) {
     // 品目も税率も読めない（クレジット売上票など）：合計を10%として仮置きする
