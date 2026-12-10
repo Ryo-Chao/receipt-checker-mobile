@@ -67,6 +67,7 @@ export function normalize(r) {
   for (const k of Object.keys(RECEIPT_SCHEMA.properties)) {
     let v = r ? r[k] : undefined;
     if (v === undefined) v = null;
+    if (typeof v === "string") v = v.replace(/[\u200b-\u200d\ufeff]/g, "");  // 見えない文字（ゼロ幅スペースなど）を取り除く
     if (typeof v === "string" && v.trim() === "") v = null;
     out[k] = v;
   }

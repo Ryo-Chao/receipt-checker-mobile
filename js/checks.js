@@ -141,6 +141,9 @@ export function effectiveTaxMode(r) {
     if (subtotal + adj === total) return "inclusive";
     if (taxsum !== null && subtotal + adj + taxsum === total) return "exclusive";
     if (adj && taxsum !== null && subtotal + taxsum === total && subtotal !== total) return "exclusive";  // 値引が小計の前にあるレシート
+    const known = taxes.filter((t) => t !== null);
+    const ks = known.reduce((s, t) => s + t, 0);
+    if (taxsum === null && known.length && ks && subtotal + adj + ks === total) return "exclusive";  // 少額の税率は税額が印字されないことがある
   }
   return r.tax_mode || "unknown";
 }
@@ -488,7 +491,7 @@ export function runChecks(r, today) {
   });
 
   // 10. 登録番号の形式
-  const reg = String(r.registration_number || "").replace(/ /g, "").replace(/-/g, "").toUpperCase();
+  const reg = String(r.registration_number || "").replace(/[\s\-\u200b-\u200d\ufeff]/g, "").toUpperCase();
   if (reg) {
     if (!/^T\d{13}$/.test(reg)) {
       eqs.push(eq("regno_format", "登録番号の形式（T＋13桁）", ["registration_number"], false,
