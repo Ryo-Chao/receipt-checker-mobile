@@ -79,10 +79,10 @@ export function todayISO() {
 }
 
 // 品目名に酒などの語があっても食品（8%）であることが多い言い回し
-const REDUCED_OK_WORDS = ["みりん風", "ノンアル", "のんある", "風味", "香る", "酒粕", "酒まんじゅう", "酒饅頭", "レーズン"];
+const REDUCED_OK_WORDS = ["みりん風", "ノンアル", "のんある", "風味", "香る", "酒粕", "酒まんじゅう", "酒饅頭", "酒万頭", "料理酒", "レーズン"];
 
 // 点数に数えない店がある品目（レジ袋・ショッパーなど）
-const BAG_KEYWORDS = ["レジ袋", "レジブクロ", "バッグ", "ショッパ"];
+const BAG_KEYWORDS = ["レジ袋", "レジブクロ", "紙袋", "バッグ", "ショッパ"];
 
 function taxExact(base, rate, basis) {
   return basis === "gross" ? base * rate / (100 + rate) : base * rate / 100;
@@ -185,9 +185,15 @@ export function runChecks(r, today) {
       let diff = expected - target;
       let ok = diff === 0;
       // 品目が税抜で印字され、小計（合計）が税込のレシート：品目の合計＋消費税＝小計 なら合っている
-      const known = taxes.filter(([, t]) => t !== null);
-      const ktax = known.reduce((s, [, t]) => s + t, 0);
-      const netItems = !ok && ktax !== 0 && diff + ktax === 0;
+      let known = taxes.filter(([, t]) => t !== null);
+      let ktax = known.reduce((s, [, t]) => s + t, 0);
+      let netItems = !ok && ktax !== 0 && diff + ktax === 0;
+      if (!ok && !netItems && tField === "total") {
+        // 内税と外税が混ざったレシート：品目の合計＋外税＝合計
+        const ext = lines.filter((ln) => ln.basis === "net" && ln.tax !== null).map((ln) => [ln.i, ln.tax]);
+        const etax = ext.reduce((s, [, t]) => s + t, 0);
+        if (etax && diff + etax === 0 && lines.some((ln) => ln.basis === "gross")) { netItems = true; known = ext; ktax = etax; }
+      }
       // 逆に、品目が税込で小計が税抜のレシート：品目の合計−消費税＝小計
       const grossItems = !ok && !netItems && tField === "subtotal" && ktax !== 0 && diff - ktax === 0;
       // 値引の位置はどちらでもよい：値引等が小計の前にある／マイナスの品目行が小計の後にある

@@ -4,7 +4,7 @@ import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, 
 import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
 
-const VERSION = "0.4.3";
+const VERSION = "0.4.4";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
