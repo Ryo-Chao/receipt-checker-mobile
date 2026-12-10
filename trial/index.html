@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AIの読み取りチェック（試用）</title>
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="trial.css">
+</head>
+<body>
+
+<section id="start" class="view">
+  <div class="bar"><h1>AIの読み取りチェック</h1></div>
+  <div class="pad">
+    <div class="card">
+      <h3>お願い</h3>
+      <p class="muted">AIがレシートの写真を読み取った結果が、<b id="n-items">20</b>枚分出てきます。
+      写真と見比べて、<b>読み取りが間違っている行</b>をタップしてください（もう一度タップで取り消し）。
+      間違いがなければ、何もタップせずに「次へ」で大丈夫です。</p>
+      <p class="muted">全部で5〜10分ほどです。正解・不正解で何かを評価するものではありません。</p>
+      <p class="muted" id="hint-note" hidden>黄色・赤の行は、計算で確かめて「要確認」になった行です（参考情報です。正しいとは限りません）。</p>
+    </div>
+    <label class="field">ニックネーム（任意・本名でなくてOK）
+      <input id="nick" type="text" maxlength="20" autocomplete="off">
+    </label>
+    <button id="go" class="btn primary block">はじめる</button>
+    <p class="muted credits" id="credits"></p>
+  </div>
+</section>
+
+<section id="task" class="view" hidden>
+  <div class="bar"><span class="sub" id="progress">1 / 20</span><span class="title">写真と見比べてください</span><span style="width:56px"></span></div>
+  <div class="pad">
+    <div class="photo" id="photo-box"><img id="photo" alt="レシートの写真"></div>
+    <p class="muted center small">写真はピンチで拡大できます</p>
+    <div class="card" id="reading"></div>
+    <div class="card notice" id="checks" hidden></div>
+    <button id="next" class="btn primary block">次へ</button>
+  </div>
+</section>
+
+<section id="done" class="view" hidden>
+  <div class="bar"><h1>ありがとうございました</h1></div>
+  <div class="pad">
+    <div class="card">
+      <p class="muted">下のボタンで、結果をLINEで送ってください（または下の文字をコピーして送ってください）。</p>
+      <a id="line" class="btn primary block" href="#">LINEで結果を送る</a>
+      <button id="copy" class="btn block">結果をコピー</button>
+      <textarea id="code" readonly rows="5"></textarea>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="trial.js"></script>
+</body>
+</html>

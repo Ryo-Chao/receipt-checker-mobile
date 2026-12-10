@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>試用の結果を集計</title>
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="trial.css">
+</head>
+<body>
+<div class="bar"><h1>試用の結果を集計</h1></div>
+<div class="pad">
+  <div class="card">
+    <p class="muted">LINEで届いた「AIチェック結果 …」を、1行に1つずつ貼り付けてください。</p>
+    <textarea id="codes" rows="8" style="width:100%;font-size:12px"></textarea>
+    <button id="calc" class="btn primary block">集計する</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script type="module">
+import { checksOf, decodeResult } from "./trial-common.js";
+const $ = (id) => document.getElementById(id);
+const pct = (a, b) => (b ? `${(100 * a / b).toFixed(0)}%` : "—");
+
+$("calc").addEventListener("click", async () => {
+  const data = await (await fetch("stimuli.json", { cache: "no-store" })).json();
+  const byId = Object.fromEntries(data.items.map((s) => [s.id, s]));
+  const flagged = {};  // 刺激ごとに、検算で要確認になる行
+  for (const s of data.items) flagged[s.id] = new Set(Object.keys(checksOf(s.receipt, s.today || data.today).status));
+  const people = [];
+  for (const line of $("codes").value.split(/\n+/)) {
+    const m = line.match(/([A-Za-z0-9_-]{20,})/);
+    if (!m) continue;
+    try { people.push(decodeResult(m[1])); } catch { /* 読めない行は飛ばす */ }
+  }
+  const G = { a: newAgg(), b: newAgg() };
+  const perStim = {};
+  for (const p of people) {
+    const g = G[p.g]; if (!g) continue;
+    g.n += 1;
+    for (const [id, marks, ms] of p.a) {
+      const s = byId[id]; if (!s) continue;
+      const E = new Set(s.errors || []), M = new Set(marks);
+      const hit = [...E].filter((x) => M.has(x));
+      g.err += E.size; g.hit += hit.length;
+      for (const x of E) { if (flagged[id].has(x)) { g.errF += 1; g.hitF += M.has(x) ? 1 : 0; } else { g.errU += 1; g.hitU += M.has(x) ? 1 : 0; } }
+      g.fa += [...M].filter((x) => !E.has(x)).length; g.items += 1; g.ms += ms;
+      const ps = perStim[id] ||= { a: [0, 0], b: [0, 0] };
+      ps[p.g][0] += hit.length; ps[p.g][1] += E.size;
+    }
+  }
+  let html = `<div class="card"><h3>群ごとの結果（${people.length}人）</h3><table class="res">
+    <tr><th></th><th>a：要確認あり</th><th>b：要確認なし</th></tr>
+    <tr><td>人数</td><td>${G.a.n}</td><td>${G.b.n}</td></tr>
+    <tr><td>AIの誤りに気づいた割合</td><td>${pct(G.a.hit, G.a.err)}</td><td>${pct(G.b.hit, G.b.err)}</td></tr>
+    <tr><td>　うち検算で要確認になる誤り</td><td>${pct(G.a.hitF, G.a.errF)}</td><td>${pct(G.b.hitF, G.b.errF)}</td></tr>
+    <tr><td>　うち検算では見つからない誤り</td><td>${pct(G.a.hitU, G.a.errU)}</td><td>${pct(G.b.hitU, G.b.errU)}</td></tr>
+    <tr><td>正しい行を間違いとした数（1枚あたり）</td><td>${G.a.items ? (G.a.fa / G.a.items).toFixed(2) : "—"}</td><td>${G.b.items ? (G.b.fa / G.b.items).toFixed(2) : "—"}</td></tr>
+    <tr><td>1枚あたりの時間</td><td>${G.a.items ? (G.a.ms / G.a.items / 1000).toFixed(1) + "秒" : "—"}</td><td>${G.b.items ? (G.b.ms / G.b.items / 1000).toFixed(1) + "秒" : "—"}</td></tr>
+  </table></div>`;
+  html += `<div class="card"><h3>レシートごと（AIの誤りに気づいた割合）</h3><table class="res"><tr><th>レシート</th><th>誤り</th><th>a</th><th>b</th></tr>`;
+  for (const s of data.items) {
+    if (!(s.errors || []).length) continue;
+    const ps = perStim[s.id] || { a: [0, 0], b: [0, 0] };
+    html += `<tr><td>${s.id} ${s.label || ""}</td><td>${s.errors.length}</td><td>${pct(...ps.a)}</td><td>${pct(...ps.b)}</td></tr>`;
+  }
+  $("out").innerHTML = html + "</table></div>";
+});
+function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, items: 0, ms: 0 }; }
+</script>
+</body>
+</html>

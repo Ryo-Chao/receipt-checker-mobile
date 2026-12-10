@@ -1,0 +1,209 @@
+{
+ "version": "demo-1",
+ "today": "2026-12-08",
+ "credits": "（仮の画面：デモ用のレシート3枚。本番では公開データセットのレシートに差し替えます）",
+ "items": [
+  {
+   "id": "demo1",
+   "label": "すべて一致する例",
+   "image": "img/demo1.jpg",
+   "today": "2026-12-08",
+   "receipt": {
+    "store_name": "まちかどマート 十三東店",
+    "registration_number": "T9000000000000",
+    "date": "2026-12-08",
+    "weekday_printed": "火",
+    "time": "12:34",
+    "items": [
+     {
+      "name": "おにぎり 鮭",
+      "amount": 162,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "緑茶 500ml",
+      "amount": 140,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "ボールペン",
+      "amount": 165,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "レジ袋",
+      "amount": 3,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 4,
+    "subtotal": 470,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 302,
+      "tax_amount": 22
+     },
+     {
+      "rate": 10,
+      "taxable_amount": 168,
+      "tax_amount": 15
+     }
+    ],
+    "total": 470,
+    "paid": 1000,
+    "change": 530,
+    "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "demo2",
+   "label": "品目の金額を読み間違えた例",
+   "image": "img/demo2.jpg",
+   "today": "2026-12-08",
+   "receipt": {
+    "store_name": "ドラッグひまわり 十三店",
+    "registration_number": "T9000000000000",
+    "date": "2026-12-07",
+    "weekday_printed": "月",
+    "time": "18:05",
+    "items": [
+     {
+      "name": "のど飴",
+      "amount": 198,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "天然水 2L",
+      "amount": 108,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "歯ブラシ",
+      "amount": 248,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ハンドソープ 詰替",
+      "amount": 358,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 4,
+    "subtotal": 882,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 306,
+      "tax_amount": 22
+     },
+     {
+      "rate": 10,
+      "taxable_amount": 576,
+      "tax_amount": 52
+     }
+    ],
+    "total": 882,
+    "paid": 1000,
+    "change": 118,
+    "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": [
+    "items[2]",
+    "items[3]"
+   ]
+  },
+  {
+   "id": "demo3",
+   "label": "日付と※印を読み間違えた例",
+   "image": "img/demo3.jpg",
+   "today": "2026-12-08",
+   "receipt": {
+    "store_name": "フレッシュ市場 淀川店",
+    "registration_number": "T9000000000000",
+    "date": "2026-12-08",
+    "weekday_printed": "日",
+    "time": "10:21",
+    "items": [
+     {
+      "name": "牛乳 1L",
+      "amount": 238,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "食パン 6枚",
+      "amount": 158,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "たまご 10個",
+      "amount": 248,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "値引",
+      "amount": -30,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "キッチンペーパー",
+      "amount": 298,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "洗剤 詰替",
+      "amount": 328,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 5,
+    "subtotal": 1240,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 614,
+      "tax_amount": 45
+     },
+     {
+      "rate": 10,
+      "taxable_amount": 626,
+      "tax_amount": 56
+     }
+    ],
+    "total": 1240,
+    "paid": 2000,
+    "change": 760,
+    "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": [
+    "date",
+    "weekday_printed",
+    "items[0]"
+   ]
+  }
+ ]
+}
