@@ -1,126 +1,466 @@
 {
- "version": "demo-1",
- "today": "2026-12-08",
- "credits": "（仮の画面：デモ用のレシート3枚。本番では公開データセットのレシートに差し替えます）",
+ "version": "2026-12-10a",
+ "today": "2026-12-10",
+ "credits": "レシートの写真：JaWildText（llm-jp/jawildtext、Apache License 2.0）と BizDocVQA（icoxfog417/biz-doc-vqa、CC BY-SA 4.0）から20枚。個人名やカード番号などは灰色で隠しています（加工した写真も元のライセンスに従います）。読み取り結果は、AI（Claude）が実際に出力したものをそのまま使っています。",
  "items": [
   {
-   "id": "demo1",
-   "label": "すべて一致する例",
-   "image": "img/demo1.jpg",
-   "today": "2026-12-08",
+   "id": "r01",
+   "label": "「うち消費税265円」の読み落とし（検算では見つからない）",
+   "image": "img/r01.jpg",
+   "today": "2026-01-01",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-11417",
+    "model": "claude-sonnet-5-5"
+   },
    "receipt": {
-    "store_name": "まちかどマート 十三東店",
-    "registration_number": "T9000000000000",
-    "date": "2026-12-08",
-    "weekday_printed": "火",
-    "time": "12:34",
+    "store_name": "香彩堂",
+    "registration_number": "T2130001017342",
+    "date": "2025-12-29",
+    "weekday_printed": "月",
+    "time": "11:54",
     "items": [
      {
-      "name": "おにぎり 鮭",
-      "amount": 162,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "緑茶 500ml",
-      "amount": 140,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "ボールペン",
-      "amount": 165,
-      "quantity": 1,
+      "name": "鳥獣戯画 お月見",
+      "amount": 990,
+      "quantity": null,
       "reduced_rate_mark": false
      },
      {
-      "name": "レジ袋",
-      "amount": 3,
-      "quantity": 1,
+      "name": "嵐山st30",
+      "amount": 1540,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "文香おいかけっこ",
+      "amount": 385,
+      "quantity": null,
       "reduced_rate_mark": false
      }
     ],
     "adjustments": [],
-    "item_count_printed": 4,
-    "subtotal": 470,
+    "item_count_printed": null,
+    "subtotal": 2915,
+    "tax_mode": "inclusive",
+    "tax_lines": [],
+    "total": 2915,
+    "paid": null,
+    "change": null,
+    "payment_method": null,
+    "unreadable_fields": []
+   },
+   "errors": [
+    "missing"
+   ]
+  },
+  {
+   "id": "r02",
+   "label": "正しい（点数の誤報）",
+   "image": "img/r02.jpg",
+   "today": "2025-12-19",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-12406",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "アエナ ららぽーと立川立飛店",
+    "registration_number": "T8010901017654",
+    "date": "2025-12-16",
+    "weekday_printed": "火",
+    "time": "11:27",
+    "items": [
+     {
+      "name": "くまもんペーパーハンカチ",
+      "amount": 183,
+      "quantity": 3,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 1,
+    "subtotal": null,
     "tax_mode": "inclusive",
     "tax_lines": [
      {
-      "rate": 8,
-      "taxable_amount": 302,
-      "tax_amount": 22
+      "rate": 10,
+      "taxable_amount": 183,
+      "tax_amount": 17
      },
      {
-      "rate": 10,
-      "taxable_amount": 168,
-      "tax_amount": 15
+      "rate": 8,
+      "taxable_amount": 0,
+      "tax_amount": 0
      }
     ],
-    "total": 470,
-    "paid": 1000,
-    "change": 530,
-    "payment_method": "現金",
+    "total": 183,
+    "paid": 183,
+    "change": 0,
+    "payment_method": "コード決済",
     "unreadable_fields": []
    },
    "errors": []
   },
   {
-   "id": "demo2",
-   "label": "品目の金額を読み間違えた例",
-   "image": "img/demo2.jpg",
-   "today": "2026-12-08",
+   "id": "r03",
+   "label": "セットの内訳(¥176)を別の品目にした",
+   "image": "img/r03.jpg",
+   "today": "2025-12-02",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-3018",
+    "model": "claude-sonnet-5-5"
+   },
    "receipt": {
-    "store_name": "ドラッグひまわり 十三店",
-    "registration_number": "T9000000000000",
-    "date": "2026-12-07",
-    "weekday_printed": "月",
-    "time": "18:05",
+    "store_name": "のらや",
+    "registration_number": "T4120101020856",
+    "date": "2025-11-29",
+    "weekday_printed": null,
+    "time": "17:57",
     "items": [
      {
-      "name": "のど飴",
-      "amount": 198,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "天然水 2L",
-      "amount": 108,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "歯ブラシ",
-      "amount": 248,
+      "name": "わがまま 天ぷらセット (きつねうどん 並盛(変更なし)",
+      "amount": 1793,
       "quantity": 1,
       "reduced_rate_mark": false
      },
      {
-      "name": "ハンドソープ 詰替",
-      "amount": 358,
+      "name": "(明太温玉ごはん)",
+      "amount": 176,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "天丼セット (ミニかけうどん 丼 小盛(変更なし) ごはん並)",
+      "amount": 1540,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "コーラ (すぐに)",
+      "amount": 297,
       "quantity": 1,
       "reduced_rate_mark": false
      }
     ],
     "adjustments": [],
-    "item_count_printed": 4,
-    "subtotal": 882,
+    "item_count_printed": 3,
+    "subtotal": 3630,
     "tax_mode": "inclusive",
     "tax_lines": [
      {
-      "rate": 8,
-      "taxable_amount": 306,
-      "tax_amount": 22
-     },
-     {
       "rate": 10,
-      "taxable_amount": 576,
-      "tax_amount": 52
+      "taxable_amount": 3630,
+      "tax_amount": 330
      }
     ],
-    "total": 882,
-    "paid": 1000,
-    "change": 118,
+    "total": 3630,
+    "paid": null,
+    "change": 0,
+    "payment_method": "電子マネー",
+    "unreadable_fields": [
+     "items[0].amount",
+     "items[1].amount"
+    ]
+   },
+   "errors": [
+    "items[1]"
+   ]
+  },
+  {
+   "id": "r04",
+   "label": "正しい",
+   "image": "img/r04.jpg",
+   "today": "2025-12-31",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "645eeb6e05a1",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "まいばすけっと 西池袋2丁目店",
+    "registration_number": "T1040001064592",
+    "date": "2025-12-28",
+    "weekday_printed": "日",
+    "time": "10:59",
+    "items": [
+     {
+      "name": "天然水MB",
+      "amount": 69,
+      "quantity": null,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 1,
+    "subtotal": 69,
+    "tax_mode": "exclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 69,
+      "tax_amount": 5
+     }
+    ],
+    "total": 74,
+    "paid": 74,
+    "change": 0,
+    "payment_method": "交通系IC",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r05",
+   "label": "株主優待券 -6,000円の読み落とし",
+   "image": "img/r05.jpg",
+   "today": "2026-01-02",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-14502",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "和食さと 招提南店",
+    "registration_number": "T5120001205102",
+    "date": "2025-12-30",
+    "weekday_printed": "火",
+    "time": "13:57",
+    "items": [
+     {
+      "name": "さと特選鍋(生牛もつ醤油・にんにく)ごはん",
+      "amount": 1758,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "カニイクラチラシとかに麺膳●(ミニ旬温うどん)",
+      "amount": 1758,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "かにたっぷり雑炊",
+      "amount": 1648,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "大海老天丼セット(ミニうどん)",
+      "amount": 1483,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [
+     {
+      "name": "001 5%",
+      "amount": -332
+     }
+    ],
+    "item_count_printed": null,
+    "subtotal": 6647,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 315,
+      "tax_amount": 28
+     }
+    ],
+    "total": 315,
+    "paid": 500,
+    "change": 185,
     "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": [
+    "missing"
+   ]
+  },
+  {
+   "id": "r06",
+   "label": "「*」を軽減税率の印と読んだ",
+   "image": "img/r06.jpg",
+   "today": "2026-01-06",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "b98d94c30716",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "BRAUERTAFEL ブラウアターフェル",
+    "registration_number": "T8010401091415",
+    "date": "2026-01-03",
+    "weekday_printed": "土",
+    "time": "12:51",
+    "items": [
+     {
+      "name": "シェフズプレート",
+      "amount": 1480,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "ハンバーグランチ",
+      "amount": 1480,
+      "quantity": null,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": null,
+    "subtotal": 2960,
+    "tax_mode": "exclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 3256,
+      "tax_amount": 296
+     }
+    ],
+    "total": 3256,
+    "paid": null,
+    "change": null,
+    "payment_method": "クレジット",
+    "unreadable_fields": []
+   },
+   "errors": [
+    "items[0]",
+    "items[1]"
+   ]
+  },
+  {
+   "id": "r07",
+   "label": "正しい",
+   "image": "img/r07.jpg",
+   "today": "2026-01-05",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-15012",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "ユニクロ 仙川店",
+    "registration_number": "T9250001001451",
+    "date": "2026-01-02",
+    "weekday_printed": null,
+    "time": "15:18",
+    "items": [
+     {
+      "name": "Wスムースコットンクルーネックセーター",
+      "amount": 2990,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "シームレスダウンパーカ",
+      "amount": 9990,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ヒートテックライニンググローブ",
+      "amount": 1290,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ソフトタッチクルーネックT",
+      "amount": 990,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "Wスムースコットンクルーネックセーター",
+      "amount": 2990,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ショッピングバッグ",
+      "amount": 30,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 5,
+    "subtotal": 18280,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": null,
+      "tax_amount": 1661
+     }
+    ],
+    "total": 18280,
+    "paid": null,
+    "change": null,
+    "payment_method": "QRコード決済 PayPay",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r08",
+   "label": "袋の「※」を軽減税率の印と読んだ",
+   "image": "img/r08.jpg",
+   "today": "2026-01-14",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "6538cc41f479",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "Francfranc 新宿サザンテラス店",
+    "registration_number": "T7011001070165",
+    "date": "2026-01-11",
+    "weekday_printed": "日",
+    "time": "14:05",
+    "items": [
+     {
+      "name": "ブランシェ ディープL ウェーブ",
+      "amount": 1400,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "▼フラワーリム オープンウェアL PK",
+      "amount": 1000,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ギフトバッグM",
+      "amount": 30,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "2025シンジュクリニューアルゲンテイショッパーM",
+      "amount": 20,
+      "quantity": null,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 2,
+    "subtotal": 2450,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 2228,
+      "tax_amount": 222
+     }
+    ],
+    "total": 2450,
+    "paid": null,
+    "change": null,
+    "payment_method": "楽天Pay",
     "unreadable_fields": []
    },
    "errors": [
@@ -129,80 +469,649 @@
    ]
   },
   {
-   "id": "demo3",
-   "label": "日付と※印を読み間違えた例",
-   "image": "img/demo3.jpg",
-   "today": "2026-12-08",
+   "id": "r09",
+   "label": "正しい（「サワー」で誤報）",
+   "image": "img/r09.jpg",
+   "today": "2025-12-27",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-11711",
+    "model": "claude-sonnet-5-5"
+   },
    "receipt": {
-    "store_name": "フレッシュ市場 淀川店",
-    "registration_number": "T9000000000000",
-    "date": "2026-12-08",
-    "weekday_printed": "日",
-    "time": "10:21",
+    "store_name": "プラスタ豊橋幹線改札口",
+    "registration_number": "T8180001031531",
+    "date": "2025-12-24",
+    "weekday_printed": "水",
+    "time": "10:09",
     "items": [
      {
-      "name": "牛乳 1L",
-      "amount": 238,
-      "quantity": 1,
-      "reduced_rate_mark": false
-     },
-     {
-      "name": "食パン 6枚",
-      "amount": 158,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "たまご 10個",
-      "amount": 248,
-      "quantity": 1,
-      "reduced_rate_mark": true
-     },
-     {
-      "name": "値引",
-      "amount": -30,
+      "name": "ひとくちサンド",
+      "amount": 335,
       "quantity": null,
       "reduced_rate_mark": true
      },
      {
-      "name": "キッチンペーパー",
-      "amount": 298,
-      "quantity": 1,
-      "reduced_rate_mark": false
+      "name": "手巻おにぎり(博",
+      "amount": 258,
+      "quantity": null,
+      "reduced_rate_mark": true
      },
      {
-      "name": "洗剤 詰替",
-      "amount": 328,
+      "name": "ちびサワーズドリ",
+      "amount": 227,
+      "quantity": null,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 3,
+    "subtotal": null,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 820,
+      "tax_amount": 60
+     }
+    ],
+    "total": 820,
+    "paid": null,
+    "change": null,
+    "payment_method": "クレジット",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r10",
+   "label": "正しい",
+   "image": "img/r10.jpg",
+   "today": "2025-12-25",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-13405",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "久世福商店 ららぽーと沼津店",
+    "registration_number": "T1080101005971",
+    "date": "2025-12-22",
+    "weekday_printed": "月",
+    "time": "18:55",
+    "items": [
+     {
+      "name": "みすゞ飴",
+      "amount": 691,
       "quantity": 1,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 1,
+    "subtotal": null,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 691,
+      "tax_amount": 51
+     }
+    ],
+    "total": 691,
+    "paid": 1041,
+    "change": 350,
+    "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r11",
+   "label": "全体の税額を10%の行にも入れた",
+   "image": "img/r11.jpg",
+   "today": "2025-12-24",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-13501",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "ボストンベイク北24条店",
+    "registration_number": null,
+    "date": "2025-12-21",
+    "weekday_printed": "日",
+    "time": "16:19",
+    "items": [
+     {
+      "name": "ゴールドビーンズ(1/2)",
+      "amount": 267,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "バルデレーズン(1/2)",
+      "amount": 289,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "ホイップクリームサンド メロン",
+      "amount": 218,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "まんまるダッチーズ",
+      "amount": 217,
+      "quantity": null,
+      "reduced_rate_mark": true
+     },
+     {
+      "name": "袋(中)",
+      "amount": 5,
+      "quantity": null,
       "reduced_rate_mark": false
      }
     ],
     "adjustments": [],
     "item_count_printed": 5,
-    "subtotal": 1240,
+    "subtotal": 996,
     "tax_mode": "inclusive",
     "tax_lines": [
      {
       "rate": 8,
-      "taxable_amount": 614,
-      "tax_amount": 45
+      "taxable_amount": 918,
+      "tax_amount": 73
      },
      {
       "rate": 10,
-      "taxable_amount": 626,
-      "tax_amount": 56
+      "taxable_amount": 5,
+      "tax_amount": 73
      }
     ],
-    "total": 1240,
-    "paid": 2000,
-    "change": 760,
+    "total": 996,
+    "paid": 1000,
+    "change": 4,
     "payment_method": "現金",
     "unreadable_fields": []
    },
    "errors": [
-    "date",
-    "weekday_printed",
+    "tax_lines[1]"
+   ]
+  },
+  {
+   "id": "r12",
+   "label": "正しい",
+   "image": "img/r12.jpg",
+   "today": "2025-10-21",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-14913",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "OCUYUKI-おくゆき-",
+    "registration_number": "T5012401025280",
+    "date": "2025-10-18",
+    "weekday_printed": null,
+    "time": "16:26",
+    "items": [
+     {
+      "name": "熊と森のバーム おでかけ",
+      "amount": 1320,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "いつもありがとう味噌汁 *ミソズキワニ",
+      "amount": 454,
+      "quantity": 1,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 2,
+    "subtotal": 1774,
+    "tax_mode": "unknown",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 1320,
+      "tax_amount": null
+     },
+     {
+      "rate": 8,
+      "taxable_amount": 454,
+      "tax_amount": null
+     }
+    ],
+    "total": 1774,
+    "paid": 1774,
+    "change": 0,
+    "payment_method": "クレジットカード(Airペイ)",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r13",
+   "label": "正しい（AIが登録番号を「読みにくい」と申告）",
+   "image": "img/r13.jpg",
+   "today": "2025-11-11",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-8",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "サイゼリヤ イトーヨーカドー四つ木",
+    "registration_number": "T8030001065552",
+    "date": "2025-11-08",
+    "weekday_printed": "土",
+    "time": "14:33",
+    "items": [
+     {
+      "name": "たまねぎのズッパ",
+      "amount": 600,
+      "quantity": 2,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "蒸し鶏の香味ソース",
+      "amount": 280,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ハモン・セラーノ",
+      "amount": 320,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "バッファローモッツァレラピザ",
+      "amount": 400,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ペンネアラビアータ(全粒粉)",
+      "amount": 430,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "ティラミスクラシコ",
+      "amount": 300,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "セットドリンクバー200",
+      "amount": 400,
+      "quantity": 2,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": null,
+    "subtotal": 2730,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 2730,
+      "tax_amount": 248
+     }
+    ],
+    "total": 2730,
+    "paid": 10730,
+    "change": 8000,
+    "payment_method": "現金",
+    "unreadable_fields": [
+     "registration_number"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "r14",
+   "label": "正しい",
+   "image": "img/r14.jpg",
+   "today": "2026-01-20",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "4cf6578bcd2d",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "レゴストア ランドマークプラザ店",
+    "registration_number": "T7010401049991",
+    "date": "2026-01-17",
+    "weekday_printed": "土",
+    "time": "11:21",
+    "items": [
+     {
+      "name": "800171049F1コレクターズ",
+      "amount": 1072,
+      "quantity": 2,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "9020レゴストア紙袋S",
+      "amount": 18,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": null,
+    "subtotal": 1090,
+    "tax_mode": "exclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 1090,
+      "tax_amount": 109
+     }
+    ],
+    "total": 1199,
+    "paid": 1199,
+    "change": null,
+    "payment_method": "電子マネー",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r15",
+   "label": "品名の「2コ」を数量2と読んだ",
+   "image": "img/r15.jpg",
+   "today": "2025-12-11",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "45301d014e1f",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "551蓬莱 アルデ新大阪",
+    "registration_number": "T4120001089208",
+    "date": "2025-12-08",
+    "weekday_printed": "月",
+    "time": "19:54",
+    "items": [
+     {
+      "name": "豚まん 2コ",
+      "amount": 460,
+      "quantity": 2,
+      "reduced_rate_mark": true
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 1,
+    "subtotal": 460,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 8,
+      "taxable_amount": 460,
+      "tax_amount": 34
+     }
+    ],
+    "total": 460,
+    "paid": null,
+    "change": null,
+    "payment_method": "コード決済",
+    "unreadable_fields": []
+   },
+   "errors": [
     "items[0]"
+   ]
+  },
+  {
+   "id": "r16",
+   "label": "正しい",
+   "image": "img/r16.jpg",
+   "today": "2026-01-09",
+   "source": {
+    "dataset": "bizdocvqa",
+    "id": "c49f3d5d1079",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "SST渋谷マークシティ",
+    "registration_number": "T9011001109390",
+    "date": "2026-01-06",
+    "weekday_printed": null,
+    "time": "20:12",
+    "items": [
+     {
+      "name": "(EAT)単品スープ",
+      "amount": 1220,
+      "quantity": 2,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "(EAT)ゴッホの玉葱スープ",
+      "amount": 0,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "(EAT)牛肉の麻辣香湯",
+      "amount": 0,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 4,
+    "subtotal": 1220,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": null,
+      "tax_amount": 110
+     }
+    ],
+    "total": 1220,
+    "paid": 1220,
+    "change": 0,
+    "payment_method": "クレジット",
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r17",
+   "label": "登録番号の数字を1つ読み違え",
+   "image": "img/r17.jpg",
+   "today": "2025-12-31",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-14719",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "吉野家 小田急海老名駅店",
+    "registration_number": "T6011501013200",
+    "date": "2025-12-28",
+    "weekday_printed": "日",
+    "time": "08:06",
+    "items": [
+     {
+      "name": "焼魚定食",
+      "amount": 530,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "納豆牛小鉢定食",
+      "amount": 468,
+      "quantity": null,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "変更とん汁",
+      "amount": 154,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 3,
+    "subtotal": 1152,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 1152,
+      "tax_amount": 104
+     }
+    ],
+    "total": 1152,
+    "paid": null,
+    "change": null,
+    "payment_method": "楽天ペイ",
+    "unreadable_fields": [
+     "registration_number"
+    ]
+   },
+   "errors": [
+    "registration_number"
+   ]
+  },
+  {
+   "id": "r18",
+   "label": "外税43円の読み落とし",
+   "image": "img/r18.jpg",
+   "today": "2026-01-07",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-13111",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "まつの青果",
+    "registration_number": "T3010803002668",
+    "date": "2026-01-04",
+    "weekday_printed": null,
+    "time": "16:19",
+    "items": [
+     {
+      "name": "果物",
+      "amount": 298,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "果実",
+      "amount": 138,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     },
+     {
+      "name": "特売商品",
+      "amount": 100,
+      "quantity": 1,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [],
+    "item_count_printed": 3,
+    "subtotal": 536,
+    "tax_mode": "exclusive",
+    "tax_lines": [],
+    "total": 579,
+    "paid": 600,
+    "change": 21,
+    "payment_method": "現金",
+    "unreadable_fields": []
+   },
+   "errors": [
+    "missing"
+   ]
+  },
+  {
+   "id": "r19",
+   "label": "正しい",
+   "image": "img/r19.jpg",
+   "today": "2025-12-16",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-3587",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "楊國福麻辣烫(東京高田馬場店)",
+    "registration_number": null,
+    "date": "2025-12-13",
+    "weekday_printed": null,
+    "time": "13:29",
+    "items": [
+     {
+      "name": "(堂食)麻辣湯(KG)",
+      "amount": 1224,
+      "quantity": null,
+      "reduced_rate_mark": false
+     }
+    ],
+    "adjustments": [
+     {
+      "name": "円満会計",
+      "amount": -4
+     }
+    ],
+    "item_count_printed": null,
+    "subtotal": 1224,
+    "tax_mode": "inclusive",
+    "tax_lines": [
+     {
+      "rate": 10,
+      "taxable_amount": 1113,
+      "tax_amount": 111
+     }
+    ],
+    "total": 1220,
+    "paid": null,
+    "change": null,
+    "payment_method": null,
+    "unreadable_fields": []
+   },
+   "errors": []
+  },
+  {
+   "id": "r20",
+   "label": "手書きの「¥」を「7」と読んだ",
+   "image": "img/r20.jpg",
+   "today": "2025-04-08",
+   "source": {
+    "dataset": "jawildtext",
+    "id": "jw-12603",
+    "model": "claude-sonnet-5-5"
+   },
+   "receipt": {
+    "store_name": "中華料理 蘭亭閣",
+    "registration_number": null,
+    "date": "2025-04-05",
+    "weekday_printed": null,
+    "time": null,
+    "items": [],
+    "adjustments": [],
+    "item_count_printed": null,
+    "subtotal": null,
+    "tax_mode": "unknown",
+    "tax_lines": [],
+    "total": 71580,
+    "paid": null,
+    "change": null,
+    "payment_method": null,
+    "unreadable_fields": []
+   },
+   "errors": [
+    "total"
    ]
   }
  ]

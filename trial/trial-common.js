@@ -3,6 +3,11 @@ import { runChecks } from "../js/checks.js";
 
 const yen = (n) => (n === null || n === undefined || n === "" ? "—" : `¥${Number(n).toLocaleString("en-US")}`);
 
+// 写真にあるのに読み取り結果にない項目（読み落とし）をタップしてもらう行
+export const MISSING = "missing";
+// 行のない項目（税の行が1つもない、など）の要確認は「読み落とし」の行に表示する
+const MISSING_FIELDS = new Set(["tax_lines", "items", "adjustments"]);
+
 // レシートの読み取り結果を、参加者がタップする「行」に分ける。id は正解（errors）と同じ書き方
 export function rowsOf(r) {
   const rows = [];
@@ -24,6 +29,8 @@ export function rowsOf(r) {
     value: `${yen(t.taxable_amount)}（税 ${yen(t.tax_amount)}）`,
   }));
   rows.push({ id: "total", label: "合計", value: yen(r.total) });
+  sec("ほか");
+  rows.push({ id: MISSING, label: "読み落としがある", value: "写真にあるのに、上にない項目" });
   return rows;
 }
 
@@ -37,9 +44,17 @@ export function checksOf(r, today) {
     const m = field.match(/^(items|adjustments|tax_lines)\[(\d+)\]/);
     let row = m ? `${m[1]}[${m[2]}]` : field.split(".")[0];
     if (row === "weekday_printed") row = "date";  // 曜日は日付の行に表示している
+    if (MISSING_FIELDS.has(row)) row = MISSING;
     if (!status[row] || rank[st] > rank[status[row]]) status[row] = st;
   }
-  const failed = res.equations.filter((e) => !e.ok && e.level !== "info").map((e) => ({ title: e.title, detail: e.detail }));
+  const failed = [], seen = new Set();
+  for (const e of res.equations) {
+    if (e.ok || e.level === "info") continue;
+    const key = `${e.title}：${e.detail}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    failed.push({ title: e.title, detail: e.detail });
+  }
   return { status, failed };
 }
 

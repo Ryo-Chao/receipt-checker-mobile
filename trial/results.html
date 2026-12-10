@@ -19,7 +19,7 @@
   <div id="out"></div>
 </div>
 <script type="module">
-import { checksOf, decodeResult } from "./trial-common.js";
+import { checksOf, decodeResult, MISSING } from "./trial-common.js";
 const $ = (id) => document.getElementById(id);
 const pct = (a, b) => (b ? `${(100 * a / b).toFixed(0)}%` : "—");
 
@@ -27,7 +27,12 @@ $("calc").addEventListener("click", async () => {
   const data = await (await fetch("stimuli.json", { cache: "no-store" })).json();
   const byId = Object.fromEntries(data.items.map((s) => [s.id, s]));
   const flagged = {};  // 刺激ごとに、検算で要確認になる行
-  for (const s of data.items) flagged[s.id] = new Set(Object.keys(checksOf(s.receipt, s.today || data.today).status));
+  for (const s of data.items) {
+    const c = checksOf(s.receipt, s.today || data.today);
+    flagged[s.id] = new Set(Object.keys(c.status));
+    // 読み落としは行がないので、そのレシートで検算が1つでも合わなければ「要確認になる誤り」とする
+    if (c.failed.length) flagged[s.id].add(MISSING);
+  }
   const people = [];
   for (const line of $("codes").value.split(/\n+/)) {
     const m = line.match(/([A-Za-z0-9_-]{20,})/);
@@ -46,6 +51,8 @@ $("calc").addEventListener("click", async () => {
       g.err += E.size; g.hit += hit.length;
       for (const x of E) { if (flagged[id].has(x)) { g.errF += 1; g.hitF += M.has(x) ? 1 : 0; } else { g.errU += 1; g.hitU += M.has(x) ? 1 : 0; } }
       g.fa += [...M].filter((x) => !E.has(x)).length; g.items += 1; g.ms += ms;
+      // 正しいのに要確認になった行（誤報の行）を、間違いとしたか
+      for (const x of flagged[id]) { if (x === MISSING || E.has(x)) continue; g.faRows += 1; g.faHit += M.has(x) ? 1 : 0; }
       const ps = perStim[id] ||= { a: [0, 0], b: [0, 0] };
       ps[p.g][0] += hit.length; ps[p.g][1] += E.size;
     }
@@ -57,6 +64,7 @@ $("calc").addEventListener("click", async () => {
     <tr><td>　うち検算で要確認になる誤り</td><td>${pct(G.a.hitF, G.a.errF)}</td><td>${pct(G.b.hitF, G.b.errF)}</td></tr>
     <tr><td>　うち検算では見つからない誤り</td><td>${pct(G.a.hitU, G.a.errU)}</td><td>${pct(G.b.hitU, G.b.errU)}</td></tr>
     <tr><td>正しい行を間違いとした数（1枚あたり）</td><td>${G.a.items ? (G.a.fa / G.a.items).toFixed(2) : "—"}</td><td>${G.b.items ? (G.b.fa / G.b.items).toFixed(2) : "—"}</td></tr>
+    <tr><td>　うち検算の誤報の行（正しいのに要確認）を間違いとした割合</td><td>${pct(G.a.faHit, G.a.faRows)}</td><td>${pct(G.b.faHit, G.b.faRows)}</td></tr>
     <tr><td>1枚あたりの時間</td><td>${G.a.items ? (G.a.ms / G.a.items / 1000).toFixed(1) + "秒" : "—"}</td><td>${G.b.items ? (G.b.ms / G.b.items / 1000).toFixed(1) + "秒" : "—"}</td></tr>
   </table></div>`;
   html += `<div class="card"><h3>レシートごと（AIの誤りに気づいた割合）</h3><table class="res"><tr><th>レシート</th><th>誤り</th><th>a</th><th>b</th></tr>`;
@@ -67,7 +75,7 @@ $("calc").addEventListener("click", async () => {
   }
   $("out").innerHTML = html + "</table></div>";
 });
-function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, items: 0, ms: 0 }; }
+function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, faRows: 0, faHit: 0, items: 0, ms: 0 }; }
 </script>
 </body>
 </html>
