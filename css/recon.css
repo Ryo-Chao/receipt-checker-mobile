@@ -67,3 +67,4 @@ details.fmt p { margin: 4px 0 8px; line-height: 1.55; }
 .jv td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jv td.side { color: var(--sub); font-size: 12px; width: 2.2em; }
 .note { font-size: 12.5px; color: var(--sub); line-height: 1.55; margin: 6px 2px 12px; }
+html.pc .pad { max-width: 1040px; }

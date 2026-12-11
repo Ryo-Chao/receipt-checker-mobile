@@ -3,7 +3,9 @@
 import { ACCOUNT_PROMPT, ACCOUNT_SCHEMA, DEFAULT_MODEL, PROMPT, RECEIPT_SCHEMA } from "./schema.js";
 
 export { DEFAULT_MODEL };
-const API_URL = "https://api.anthropic.com/v1/messages";
+const DIRECT_URL = "https://api.anthropic.com/v1/messages";
+// パソコン版の中では、アプリが中継する（APIキーは画面に渡らない）
+const apiUrl = () => globalThis.RC_API_URL || DIRECT_URL;
 
 export class ReaderError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -25,7 +27,7 @@ export async function post(body, apiKey, timeoutMs = 180000) {
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
   try {
-    res = await fetch(API_URL, {
+    res = await fetch(apiUrl(), {
       method: "POST",
       headers: {
         "x-api-key": apiKey,

@@ -3,8 +3,9 @@ import { runChecks, todayISO } from "./checks.js";
 import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv } from "./journal.js";
 import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
+import * as cloud from "./cloud.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -122,6 +123,7 @@ async function handleFiles(fileList) {
         gold_receipt: null, credit_account: null, accounts_ai: null, second,
       };
       await db.putRecord(rec);
+      syncSoon();
       last = rec; done++;
     } catch (e) {
       hideLoading();
@@ -254,7 +256,7 @@ function bindDetail() {
   const del = $("#deleteRec");
   if (del) del.onclick = async () => {
     if (!confirm("この記録を削除しますか？（元に戻せません）")) return;
-    await db.deleteRecord(current.id); toast("削除しました"); goHome();
+    await db.deleteRecord(current.id); syncSoon(); toast("削除しました"); goHome();
   };
   const cb = $("#confirmBtn");
   if (cb) cb.onclick = async () => {
@@ -262,6 +264,7 @@ function bindDetail() {
     Object.assign(rec, { receipt: clone(current.receipt), gold: true, gold_receipt: clone(current.receipt),
       credit_account: current.credit_account || null, confirmed: new Date().toISOString() });
     await db.putRecord(rec);
+    syncSoon();
     current.gold = true;
     cb.textContent = "確定済み（もう一度保存）";
     toast("正解として保存しました");
@@ -296,6 +299,7 @@ function edited() {
     if (!rec) return;
     rec.receipt = clone(target.receipt); rec.credit_account = target.credit_account; rec.gold = target.gold;
     await db.putRecord(rec);
+    syncSoon(4000);
   }, 500);
 }
 
@@ -400,6 +404,53 @@ function openViewer(url) {
   v.onclick = () => { if (v.classList.contains("zoom")) v.hidden = true; else v.classList.add("zoom"); };
 }
 
+// ---------------------------------------------------------------- クラウド同期
+let syncTimer = null;
+function syncSoon(ms = 300) {
+  if (!cloud.status().loggedIn) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync(false), ms);
+}
+async function runSync(show) {
+  if (!cloud.status().loggedIn) return null;
+  const r = await cloud.sync();
+  renderCloud();
+  if (r.error) { if (show) toast("同期できませんでした：" + r.error, true, 6000); return r; }
+  if (r.pulled || r.deleted) { if (!$("#home").hidden) renderHome(); }
+  if (show) toast(r.pulled || r.pushed || r.deleted ? `同期しました（受信 ${r.pulled}・送信 ${r.pushed}${r.deleted ? "・削除 " + r.deleted : ""}）` : "同期しました（変更なし）");
+  return r;
+}
+function renderCloud() {
+  const st = cloud.status();
+  const line = $("#syncLine");
+  if (line) {
+    const hm = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    line.className = "syncline" + (st.loggedIn ? (st.lastError ? " err" : " ok") : "");
+    line.textContent = !st.loggedIn ? "ログインすると、撮った領収書がパソコン版に届きます ›"
+      : st.lastError ? "同期できていません（押すと設定を開きます）" : `パソコン版と同期済み${hm ? "（" + hm + "）" : ""}・書き出しはパソコン版で`;
+  }
+  if (!$("#cloudOut")) return;
+  $("#cloudOut").hidden = st.loggedIn; $("#cloudIn").hidden = !st.loggedIn;
+  if (st.loggedIn) {
+    $("#cloudWho").textContent = st.email || "";
+    const t = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "まだ";
+    $("#cloudState").textContent = st.lastError ? `前回の同期でエラー：${st.lastError}` : `最後の同期：${t}`;
+  }
+}
+async function cloudAuth(signup) {
+  const email = $("#cloudEmail").value.trim(), pass = $("#cloudPass").value;
+  if (!email || !pass) { toast("メールアドレスとパスワードを入れてください", true); return; }
+  loading(signup ? "登録しています…" : "ログインしています…", "");
+  try {
+    await (signup ? cloud.signUp(email, pass) : cloud.signIn(email, pass));
+    $("#cloudPass").value = "";
+    renderCloud();
+    loading("同期しています…", "");
+    await runSync(true);
+  } catch (e) { toast(e.message || String(e), true, 6000); }
+  finally { hideLoading(); }
+}
+
 // ---------------------------------------------------------------- 設定
 async function openSettings() {
   showView("settings");
@@ -410,6 +461,7 @@ async function openSettings() {
   $("#modelSel").value = db.getSetting("model", DEFAULT_MODEL);
   $("#secondSel").value = db.getSetting("secondModel", "");
   $("#ver").textContent = ` v${VERSION}`;
+  renderCloud();
   // 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく
   const recs = await db.listRecords();
   const gold = recs.filter((r) => r.gold).map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
@@ -476,6 +528,15 @@ function init() {
     $("#keyState").textContent = `設定済み（…${v.slice(-4)}）`;
     toast("APIキーを保存しました");
   };
+  $("#syncLine").onclick = () => (cloud.status().loggedIn && !cloud.status().lastError ? runSync(true) : openSettings());
+  $("#cloudLogin").onclick = () => cloudAuth(false);
+  $("#cloudSignup").onclick = () => cloudAuth(true);
+  $("#cloudSync").onclick = async () => { loading("同期しています…", ""); try { await runSync(true); } finally { hideLoading(); } };
+  $("#cloudLogout").onclick = () => {
+    if (!confirm("ログアウトしますか？（この端末の領収書は残ります。クラウドの領収書も消えません）")) return;
+    cloud.signOut(); renderCloud(); toast("ログアウトしました");
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(500); });
   $("#keyShow").onclick = () => { const k = $("#keyInput"); k.type = k.type === "password" ? "text" : "password"; };
   $("#modelSel").onchange = (e) => { db.setSetting("model", e.target.value); toast("モデルを変更しました"); };
   $("#secondSel").onchange = (e) => { db.setSetting("secondModel", e.target.value); toast(e.target.value ? "二次読取を使います" : "二次読取を使いません"); };
@@ -485,10 +546,14 @@ function init() {
   };
   $("#exportJson").onclick = () => shareFile(`receipts_${stamp()}.json`, prepared.json || "[]", "application/json");
   $("#clearData").onclick = async () => {
-    if (!confirm("この端末に保存した領収書をすべて削除します。元に戻せません。よろしいですか？")) return;
-    await db.clearAll(); toast("削除しました"); openSettings();
+    if (!confirm(cloud.status().loggedIn
+      ? "この端末に保存した領収書をすべて削除します。クラウドにある領収書は消えず、次の同期でこの端末に戻ります。よろしいですか？"
+      : "この端末に保存した領収書をすべて削除します。元に戻せません。よろしいですか？")) return;
+    await db.clearAll(); db.setSetting("cloudLastPull", ""); toast("削除しました"); openSettings();
   };
   renderHome();
+  renderCloud();
+  syncSoon(800);
 }
 
 init();

@@ -49,7 +49,7 @@ function renderData() {
   const sd = state.deposits.reduce((s, d) => s + d.amount, 0), si = state.invoices.reduce((s, v) => s + v.amount, 0);
   $("#depState").textContent = nd ? `${nd}件・合計 ${yen(sd)}` : "まだ読み込んでいません";
   $("#invState").textContent = ni ? `${ni}件・合計 ${yen(si)}` : "まだ読み込んでいません";
-  const key = db.getSetting("apiKey");
+  const key = apiKey();
   $("#runBtn").disabled = !(nd && ni && key);
   $("#keyNote").hidden = !!key;
   $("#recordedBtn").hidden = !(state.sample && nd && ni);
@@ -70,7 +70,7 @@ async function loadSample() {
 
 // ---------------------------------------------------------------- 照合
 async function run() {
-  const key = db.getSetting("apiKey");
+  const key = apiKey();
   if (!key) { toast("APIキーを設定してください", true); return; }
   const model = db.getSetting("model", DEFAULT_MODEL);
   loading(true, "AIが照合しています…", `入金 ${state.deposits.length}件 × 請求書 ${state.invoices.length}件`);
@@ -183,11 +183,23 @@ function journalHtml() {
   return h + `<button class="btn primary block" id="exportRecon">仕訳を CSV で書き出す</button>`;
 }
 
+// パソコン版の中では、キーはアプリ側が持っている
+if (globalThis.RC_PC) {      // パソコン版の中：戻る先はパソコン版の画面。幅も広く使う
+  document.querySelectorAll("a.back").forEach((x) => { x.href = "/"; });
+  document.documentElement.classList.add("pc");
+}
+const apiKey = () => (globalThis.RC_PC ? "pc" : db.getSetting("apiKey"));
+
 async function exportCsv() {
   const es = confirmedEntries();
   if (!es.length) { toast("確定した照合がありません", true); return; }
   const text = reconJournalCsv(es);
   const name = `nyukin_${todayISO().replace(/-/g, "")}.csv`;
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.save_text) {   // パソコン版の窓：保存先を選ぶ
+    const r = await window.pywebview.api.save_text(name, text);
+    if (r.ok) toast("保存しました: " + r.path); else if (!r.cancelled) toast(r.error || "保存できませんでした", true);
+    return;
+  }
   const blob = new Blob([text], { type: "text/csv" });
   const file = new File([blob], name, { type: "text/csv" });
   try {

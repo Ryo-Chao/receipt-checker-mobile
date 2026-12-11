@@ -124,3 +124,12 @@ select.low { border-color: var(--amber); background: var(--amber-bg); }
 .err-card { background: var(--red-bg); color: #7a1f1b; border: 1px solid #f2c4c1; border-radius: 12px; padding: 12px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
 .err-card b { color: var(--red); }
 .about p { margin: 6px 0; }
+
+/* クラウド同期 */
+#cloudCard .row { display: flex; gap: 8px; }
+#cloudCard .row .btn { flex: 1; margin-top: 0; }
+#cloudCard input { display: block; width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.syncline { display: block; width: 100%; margin-top: 10px; padding: 8px 10px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--sub); text-align: center; }
+.syncline.ok { color: var(--green); } .syncline.err { color: var(--red); }
+details.fold > summary { font-weight: 600; font-size: 15px; cursor: pointer; }
+details.fold[open] > summary { margin-bottom: 8px; }

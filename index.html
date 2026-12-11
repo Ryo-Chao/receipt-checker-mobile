@@ -52,7 +52,7 @@
         </label>
         <button class="btn" id="demoBtn">デモを見る</button>
       </div>
-      <a class="btn block" href="reconcile.html">入金消込を試す（試作）</a>
+      <button class="syncline" id="syncLine"></button>
 
       <h2>読み取り履歴</h2>
       <div id="history"><div class="muted center">まだありません</div></div>
@@ -97,6 +97,26 @@
           <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
         </select>
       </div>
+      <div class="card" id="cloudCard">
+        <h3>クラウド同期</h3>
+        <div id="cloudOut">
+          <p class="muted">ログインすると、領収書がクラウドに保存され、パソコン版と同じ内容になります（APIキーは同期されません）。データは国外（韓国・ソウル）のサーバーに保存されます。</p>
+          <input id="cloudEmail" type="email" placeholder="メールアドレス" autocomplete="username" autocapitalize="off">
+          <input id="cloudPass" type="password" placeholder="パスワード（6文字以上）" autocomplete="current-password" style="margin-top:8px">
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary" id="cloudLogin">ログイン</button>
+            <button class="btn" id="cloudSignup">新規登録</button>
+          </div>
+        </div>
+        <div id="cloudIn" hidden>
+          <p><b id="cloudWho"></b> でログイン中</p>
+          <p class="muted" id="cloudState"></p>
+          <div class="row">
+            <button class="btn primary" id="cloudSync">今すぐ同期</button>
+            <button class="btn" id="cloudLogout">ログアウト</button>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <h3>二次読取</h3>
         <p class="muted">別のモデルでもう一度読み、読み取りが違うところを「要確認」にします。APIの料金が少し増えます。</p>
@@ -107,16 +127,16 @@
         </select>
       </div>
       <div class="card">
-        <h3>書き出し</h3>
-        <button class="btn block" id="exportCsv">確定した仕訳を CSV で書き出す</button>
-        <button class="btn block" id="exportJson">全データを書き出す（JSON・写真なし）</button>
-        <div class="muted">共有メニューから「ファイルに保存」や AirDrop で Mac に送れます。弥生会計の形式は PC 版で書き出せます。</div>
-      </div>
-      <div class="card">
         <h3>この端末のデータ</h3>
         <div class="muted" id="dataInfo"></div>
         <button class="btn danger block" id="clearData">すべてのデータを削除</button>
       </div>
+      <details class="card fold">
+        <summary>書き出し（パソコン版を使わない場合）</summary>
+        <button class="btn block" id="exportCsv">確定した仕訳を CSV で書き出す</button>
+        <button class="btn block" id="exportJson">全データを書き出す（JSON・写真なし）</button>
+        <div class="muted">ふだんは、クラウド同期でパソコン版に送り、パソコン版の「一覧・書き出し」から書き出すのがかんたんです（期間の指定・弥生会計の形式・入金消込はパソコン版にあります）。</div>
+      </details>
       <div class="card about">
         <h3>このアプリについて</h3>
         <p>領収書検算ツール（研究用試作）<span id="ver"></span></p>
