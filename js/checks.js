@@ -196,10 +196,10 @@ export function compareReadings(r, s) {
   if (s.date && r.date !== s.date)
     diff("second_date", "二次読取：日付", ["date"], `${SECOND}は ${s.date} と読んだ（いまの値：${r.date || "空欄"}）`);
   const ra = cleanRegno(r.registration_number), sb = cleanRegno(s.registration_number);
-  if (sb && ra !== sb) diff("second_regno", "二次読取：登録番号", ["registration_number"], `${SECOND}は ${sb} と読んだ（いまの値：${ra || "空欄"}）`);
+  if (sb && ra !== sb && /^T\d{13}$/.test(sb) && corporateCheckDigitOk(sb.slice(1))) diff("second_regno", "二次読取：登録番号", ["registration_number"], `${SECOND}は ${sb} と読んだ（いまの値：${ra || "空欄"}）`);
   for (const [k, label] of [["subtotal", "小計"], ["total", "合計"]]) {
     const va = num(r[k]), vb = num(s[k]);
-    if (vb !== null && va !== vb) diff(`second_${k}`, `二次読取：${label}`, [k], `${SECOND}は ${f(vb)} と読んだ（いまの値：${f(va)}）`);
+    if (vb !== null && va !== vb && !(k === "subtotal" && va === null)) diff(`second_${k}`, `二次読取：${label}`, [k], `${SECOND}は ${f(vb)} と読んだ（いまの値：${f(va)}）`);
   }
 
   const ia = r.items || [], ib = s.items || [];
@@ -207,15 +207,33 @@ export function compareReadings(r, s) {
   const pairs = align(xa, xb);
   const ma = new Set(pairs.map((p) => p[0])), mb = new Set(pairs.map((p) => p[1]));
   for (const [i, j] of pairs) {
-    const qa = num(ia[i].quantity) || 1, qb = num(ib[j].quantity) || 1;
-    if (qa !== qb) diff(`second_items[${i}].quantity`, "二次読取：数量", [`items[${i}].quantity`, `items[${i}].amount`],
-      `「${ia[i].name}」の数量を${SECOND}は ${qb} と読んだ（いまの値：${qa}）`);
     const ka = !!ia[i].reduced_rate_mark, kb = !!ib[j].reduced_rate_mark;
     if (ka !== kb) diff(`second_items[${i}].mark`, "二次読取：軽減税率の印", [`items[${i}].reduced_rate_mark`],
       `「${ia[i].name}」を${SECOND}は${kb ? "軽減税率（8%）" : "10%"}と読んだ`);
   }
-  const restA = ia.map((_, i) => i).filter((i) => !ma.has(i));
-  const restB = ib.map((_, j) => j).filter((j) => !mb.has(j));
+  let restA = ia.map((_, i) => i).filter((i) => !ma.has(i) && xa[i] !== null);
+  let restB = ib.map((_, j) => j).filter((j) => !mb.has(j) && xb[j] !== null);
+  // 値引等：金額の集まりで比べる（対応のつかないものを先に出しておく）
+  const aa = (r.adjustments || []).map((x) => num(x.amount)), ab = (s.adjustments || []).map((x) => num(x.amount));
+  const pool = [...ab];
+  let onlyA = [];
+  aa.forEach((v, i) => {
+    const k = pool.indexOf(v);
+    if (k >= 0) pool.splice(k, 1); else onlyA.push(i);
+  });
+  // 同じ値引を、片方は「品目」（マイナスの行）、もう片方は「値引等」に入れただけのものは、違いにしない
+  for (const i of [...restA]) {
+    if (xa[i] < 0) {
+      const k = pool.findIndex((v) => v !== null && Math.abs(v) === -xa[i]);
+      if (k >= 0) { pool.splice(k, 1); restA = restA.filter((x) => x !== i); }
+    }
+  }
+  for (const j of [...restB]) {
+    if (xb[j] < 0) {
+      const hit = onlyA.find((i) => aa[i] !== null && Math.abs(aa[i]) === -xb[j]);
+      if (hit !== undefined) { onlyA = onlyA.filter((x) => x !== hit); restB = restB.filter((x) => x !== j); }
+    }
+  }
   const usedB = new Set();
   for (const i of restA) {
     const lo = Math.max(-1, ...pairs.filter(([ii]) => ii < i).map(([, jj]) => jj));
@@ -235,13 +253,7 @@ export function compareReadings(r, s) {
     diff(`second_missing_item_${j}`, "二次読取：品目の読み落とし", [], `${SECOND}は「${ib[j].name}」${f(xb[j])} も品目として読んだ（読み落としの可能性）`);
   }
 
-  const aa = (r.adjustments || []).map((x) => num(x.amount)), ab = (s.adjustments || []).map((x) => num(x.amount));
-  const pool = [...ab];
-  aa.forEach((v, i) => {
-    const k = pool.indexOf(v);
-    if (k >= 0) pool.splice(k, 1);
-    else diff(`second_adjustments[${i}]`, "二次読取：値引等", [`adjustments[${i}].amount`], `値引等 ${f(v)} は、${SECOND}の読み取りにない`);
-  });
+  for (const i of onlyA) diff(`second_adjustments[${i}]`, "二次読取：値引等", [`adjustments[${i}].amount`], `値引等 ${f(aa[i])} は、${SECOND}の読み取りにない`);
   for (const v of pool) {
     if (v === null) continue;
     const x = (s.adjustments || []).find((y) => num(y.amount) === v);

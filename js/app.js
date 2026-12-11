@@ -5,7 +5,7 @@ import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
