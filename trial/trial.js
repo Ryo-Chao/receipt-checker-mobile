@@ -120,8 +120,10 @@ async function main() {
   document.querySelectorAll('input[name="exp"]').forEach((r) => r.addEventListener("change", ready));
   $("go").addEventListener("click", () => { if (!$("agree").checked || !exp()) return; experience = exp(); show("task"); render(); });
   // パソコンでは、写真をクリックすると拡大・縮小する
-  if (!window.matchMedia("(pointer: coarse)").matches) $("photo-tip").textContent = "写真をクリックすると拡大します（スクロールで動かせます）";
-  $("photo-box").addEventListener("click", () => { if (!window.matchMedia("(pointer: coarse)").matches) $("photo-box").classList.toggle("zoom"); });
+  $("photo-tip").textContent = window.matchMedia("(pointer: coarse)").matches
+    ? "写真は指で動かせます。タップすると拡大・もう一度タップで戻ります"
+    : "写真をクリックすると拡大します（スクロールで動かせます）";
+  $("photo-box").addEventListener("click", () => $("photo-box").classList.toggle("zoom"));
   $("next").addEventListener("click", next);
   $("retry").addEventListener("click", () => submit($("code").value));
   $("copy").addEventListener("click", async () => {

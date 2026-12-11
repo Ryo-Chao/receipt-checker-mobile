@@ -45,3 +45,10 @@
 }
 
 .sent { font-size: 18px; font-weight: 700; color: var(--green); margin: 4px 0 6px; }
+
+/* スマホ：写真を画面の上に固定し、読み取り結果だけを動かす */
+@media (max-width: 899px) {
+  #task .tl-photo { position: sticky; top: 46px; z-index: 4; background: var(--bg); padding: 6px 0 2px; margin: 0 -2px; }
+  #task .photo { max-height: 40vh; }
+  #task #photo-tip { padding: 2px 0 4px; }
+}
