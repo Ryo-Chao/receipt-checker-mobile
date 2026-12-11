@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>入金消込（試作）</title>
+<meta name="description" content="銀行の入金明細と請求書をAIが照合し、金額・名義・日付で検算する研究用試作">
+<meta name="theme-color" content="#1f5fa8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/recon.css">
+</head>
+<body>
+<div id="app">
+  <section class="view">
+    <header class="bar">
+      <a class="back" href="./">‹ 戻る</a>
+      <div class="title">入金消込（試作）</div>
+      <span style="width:56px"></span>
+    </header>
+    <main class="pad">
+      <p class="muted">銀行の入金明細と、まだ回収していない請求書の一覧を、AIが照合します。
+      AIの提案は、金額・名義・日付で検算し、合わないものを「要確認」にします。</p>
+
+      <div id="keyNote" class="card notice" hidden>
+        <b>照合には Claude の APIキーが必要です</b>
+        <div class="muted">ホーム画面の右上の設定から入れてください（領収書と同じキーを使います）。</div>
+      </div>
+
+      <h2>1. データ</h2>
+      <div class="card">
+        <div class="src">
+          <div class="grow">
+            <div class="src-t">入金明細（銀行の CSV）</div>
+            <div class="muted" id="depState">まだ読み込んでいません</div>
+          </div>
+          <label class="btn small">
+            <input id="depFile" type="file" accept=".csv,text/csv,text/plain" hidden>選ぶ
+          </label>
+        </div>
+        <div class="src">
+          <div class="grow">
+            <div class="src-t">未回収の請求書（CSV）</div>
+            <div class="muted" id="invState">まだ読み込んでいません</div>
+          </div>
+          <label class="btn small">
+            <input id="invFile" type="file" accept=".csv,text/csv,text/plain" hidden>選ぶ
+          </label>
+        </div>
+        <button class="btn block" id="sampleBtn">サンプル（架空の会社）を読み込む</button>
+        <details class="fmt">
+          <summary>CSV の形式</summary>
+          <p><b>入金明細</b>：日付・入金額・振込依頼人（名義）の列があれば読めます（列名は「取引日」「お預り金額」なども可）。出金だけの行は除きます。Shift_JIS も読めます。</p>
+          <p><b>請求書</b>：請求番号・取引先名・請求額の列が必要です。フリガナ・請求日・支払期日の列があれば使います。</p>
+        </details>
+        <div id="preview"></div>
+      </div>
+
+      <h2>2. 照合</h2>
+      <button class="btn primary block" id="runBtn" disabled>AIで照合する</button>
+      <button class="btn block" id="recordedBtn" hidden>記録済みのAIの結果で見る（サンプル）</button>
+      <div id="runInfo" class="muted"></div>
+
+      <div id="results"></div>
+    </main>
+  </section>
+</div>
+
+<div id="loading" class="loading" hidden><div class="spinner"></div><div id="loadingText">照合中…</div><div class="muted" id="loadingSub"></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="js/recon_app.js"></script>
+</body>
+</html>

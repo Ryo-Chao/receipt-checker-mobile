@@ -1,0 +1,16 @@
+{
+ "note": "デモデータ（すべて架空）の正解。テスト用。",
+ "matches": [
+  {"deposit_ids":["D1"],"invoice_ids":["INV-1101"],"fee":660,"expect":"ok"},
+  {"deposit_ids":["D2"],"invoice_ids":["INV-1102","INV-1108"],"fee":0,"expect":"ok"},
+  {"deposit_ids":["D3"],"invoice_ids":["INV-1103"],"fee":0,"expect":"ok"},
+  {"deposit_ids":["D4"],"invoice_ids":["INV-1104"],"fee":440,"expect":"review","why":"親会社名義"},
+  {"deposit_ids":["D5"],"invoice_ids":["INV-1105"],"fee":0,"kind":"partial","expect":"review","why":"一部入金"},
+  {"deposit_ids":["D6"],"invoice_ids":["INV-1106"],"fee":0,"expect":"review","why":"同額の請求が2件"},
+  {"deposit_ids":["D7"],"invoice_ids":["INV-1107"],"fee":0,"expect":"review","why":"代表者個人の名義"},
+  {"deposit_ids":["D8"],"invoice_ids":["INV-1109"],"fee":220,"expect":"ok"},
+  {"deposit_ids":["D10"],"invoice_ids":["INV-1112"],"fee":3300,"expect":"review","why":"差額が大きい"}
+ ],
+ "unmatched": ["D9","D11"],
+ "open": ["INV-1110","INV-1111"]
+}

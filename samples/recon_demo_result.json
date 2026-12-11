@@ -1,0 +1,177 @@
+{
+ "model": "claude-sonnet-5-5",
+ "seconds": 14.3,
+ "date": "2026-12-11",
+ "result": {
+  "matches": [
+   {
+    "deposit_ids": [
+     "D1"
+    ],
+    "invoice_ids": [
+     "INV-1101"
+    ],
+    "fee": 660,
+    "kind": "fee_deducted",
+    "payer_relation": "same",
+    "reason": "名義一致。請求額より660円少なく手数料控除と推定",
+    "confidence": "high"
+   },
+   {
+    "deposit_ids": [
+     "D2"
+    ],
+    "invoice_ids": [
+     "INV-1102",
+     "INV-1108"
+    ],
+    "fee": 0,
+    "kind": "combined",
+    "payer_relation": "same",
+    "reason": "55,000+22,000=77,000円で同一取引先の2件が一致",
+    "confidence": "high"
+   },
+   {
+    "deposit_ids": [
+     "D3"
+    ],
+    "invoice_ids": [
+     "INV-1103"
+    ],
+    "fee": 0,
+    "kind": "exact",
+    "payer_relation": "same",
+    "reason": "名義がブルーリーフと一致、金額も一致",
+    "confidence": "high"
+   },
+   {
+    "deposit_ids": [
+     "D4"
+    ],
+    "invoice_ids": [
+     "INV-1104"
+    ],
+    "fee": 440,
+    "kind": "fee_deducted",
+    "payer_relation": "different",
+    "reason": "名義はホクトHD。親会社の可能性。440円差は手数料か",
+    "confidence": "medium"
+   },
+   {
+    "deposit_ids": [
+     "D5"
+    ],
+    "invoice_ids": [
+     "INV-1105"
+    ],
+    "fee": 0,
+    "kind": "partial",
+    "payer_relation": "same",
+    "reason": "名義一致。165,000円のうち100,000円のみ入金",
+    "confidence": "medium"
+   },
+   {
+    "deposit_ids": [
+     "D6"
+    ],
+    "invoice_ids": [
+     "INV-1106"
+    ],
+    "fee": 0,
+    "kind": "exact",
+    "payer_relation": "same",
+    "reason": "同額2件あり、請求日が古いINV-1106に充当",
+    "confidence": "medium"
+   },
+   {
+    "deposit_ids": [
+     "D7"
+    ],
+    "invoice_ids": [
+     "INV-1107"
+    ],
+    "fee": 0,
+    "kind": "exact",
+    "payer_relation": "different",
+    "reason": "個人名義(田中太郎)。事務所の代表者か。金額は一致",
+    "confidence": "medium"
+   },
+   {
+    "deposit_ids": [
+     "D8"
+    ],
+    "invoice_ids": [
+     "INV-1109"
+    ],
+    "fee": 220,
+    "kind": "fee_deducted",
+    "payer_relation": "same",
+    "reason": "名義一致。220円少なく手数料控除と推定",
+    "confidence": "high"
+   },
+   {
+    "deposit_ids": [
+     "D10"
+    ],
+    "invoice_ids": [
+     "INV-1112"
+    ],
+    "fee": 0,
+    "kind": "partial",
+    "payer_relation": "same",
+    "reason": "名義一致。3,300円不足で手数料の範囲超え",
+    "confidence": "low"
+   }
+  ],
+  "unmatched_deposits": [
+   {
+    "deposit_id": "D9",
+    "reason": "鈴木花子名義で、同名・同額の請求書なし",
+    "suggestion": "入金者に問い合わせ、請求先を確認する"
+   },
+   {
+    "deposit_id": "D11",
+    "reason": "摘要がﾘｿｸで12円と少額、請求書と無関係",
+    "suggestion": "受取利息として処理する"
+   }
+  ],
+  "readings": [
+   {
+    "customer": "株式会社ミナト工業",
+    "kana": "ミナトコウギョウ"
+   },
+   {
+    "customer": "有限会社さくら商店",
+    "kana": "サクラショウテン"
+   },
+   {
+    "customer": "合同会社ブルーリーフ",
+    "kana": "ブルーリーフ"
+   },
+   {
+    "customer": "株式会社北斗システム",
+    "kana": "ホクトシステム"
+   },
+   {
+    "customer": "株式会社丸山製作所",
+    "kana": "マルヤマセイサクショ"
+   },
+   {
+    "customer": "株式会社ひので設計",
+    "kana": "ヒノデセッケイ"
+   },
+   {
+    "customer": "田中デザイン事務所",
+    "kana": "タナカデザインジムショ"
+   },
+   {
+    "customer": "株式会社エムケイ物流",
+    "kana": "エムケイブツリュウ"
+   },
+   {
+    "customer": "株式会社青空フーズ",
+    "kana": "アオゾラフーズ"
+   }
+  ]
+ }
+}

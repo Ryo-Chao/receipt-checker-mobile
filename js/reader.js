@@ -20,7 +20,7 @@ const HINTS = {
   529: "Claude が混み合っています。少し待ってから試してください",
 };
 
-async function post(body, apiKey, timeoutMs = 180000) {
+export async function post(body, apiKey, timeoutMs = 180000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
@@ -54,7 +54,7 @@ async function post(body, apiKey, timeoutMs = 180000) {
   return data;
 }
 
-function parseJsonText(data) {
+export function parseJsonText(data) {
   let text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text || "").join("").trim();
   if (!text) return null;
   const i = text.indexOf("{"), j = text.lastIndexOf("}");
