@@ -29,3 +29,7 @@
 .agree { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; font-weight: 600; padding: 8px 0 2px; }
 .agree input { width: 20px; height: 20px; margin-top: 1px; flex: none; }
 #go:disabled { opacity: .45; }
+
+.exp label { display: flex; gap: 8px; align-items: center; font-size: 15px; padding: 7px 0; border-bottom: 1px solid #eef1f5; }
+.exp label:last-child { border-bottom: 0; }
+.exp input { width: 20px; height: 20px; flex: none; }

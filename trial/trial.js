@@ -73,11 +73,13 @@ function next() {
   marked = new Set();
   pos += 1;
   if (pos < order.length) { render(); window.scrollTo(0, 0); return; }
-  const code = encodeResult({ v: 1, s: data.version, g: group, n: $("nick").value.trim().slice(0, 20), d: new Date().toISOString().slice(0, 10), a: answers });
+  const code = encodeResult({ v: 2, s: data.version, g: group, x: experience, n: $("nick").value.trim().slice(0, 20), d: new Date().toISOString().slice(0, 10), a: answers });
   $("code").value = code;
   $("line").href = "https://line.me/R/msg/text/?" + encodeURIComponent("AIチェック結果 " + code);
   show("done");
 }
+
+let experience = "";
 
 async function main() {
   data = await (await fetch("stimuli.json", { cache: "no-store" })).json();
@@ -85,8 +87,11 @@ async function main() {
   $("hint-note").hidden = group !== "a";
   $("credits").textContent = data.credits || "";
   order = shuffle(data.items.map((_, i) => i));
-  $("agree").addEventListener("change", (e) => { $("go").disabled = !e.target.checked; });
-  $("go").addEventListener("click", () => { if (!$("agree").checked) return; show("task"); render(); });
+  const exp = () => (document.querySelector('input[name="exp"]:checked') || {}).value || "";
+  const ready = () => { $("go").disabled = !($("agree").checked && exp()); };
+  $("agree").addEventListener("change", ready);
+  document.querySelectorAll('input[name="exp"]').forEach((r) => r.addEventListener("change", ready));
+  $("go").addEventListener("click", () => { if (!$("agree").checked || !exp()) return; experience = exp(); show("task"); render(); });
   $("next").addEventListener("click", next);
   $("copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("AIチェック結果 " + $("code").value); $("copy").textContent = "コピーしました"; }

@@ -21,6 +21,7 @@
       写真にあるのに結果にない項目があれば、いちばん下の「読み落としがある」をタップしてください。
       間違いがなければ、何もタップせずに「次へ」で大丈夫です。</p>
       <p class="muted">登録番号のハイフンの有無や、品名の略し方の違いは、間違いに数えなくて大丈夫です。</p>
+      <p class="muted">見方：「軽」は軽減税率（8%）の対象の印です。「10%対象 ¥…（税 ¥…）」の行は、税率ごとの対象額とその消費税です。</p>
       <p class="muted">全部で10分ほどです。正解・不正解で何かを評価するものではありません。</p>
       <p class="muted" id="hint-note" hidden>黄色・赤の行は、計算で確かめて「要確認」になった行です（参考情報です。正しいとは限りません）。</p>
     </div>
@@ -34,6 +35,14 @@
         <li>レシートの写真は公開データセットのもので、個人名などは隠してあります。</li>
       </ul>
       <label class="agree"><input type="checkbox" id="agree"> 上の内容を読んで、協力することに同意します</label>
+    </div>
+    <div class="card">
+      <h3>簿記・経理の経験</h3>
+      <div class="exp">
+        <label><input type="radio" name="exp" value="none"> なし</label>
+        <label><input type="radio" name="exp" value="study"> 勉強したことがある（簿記3級など）</label>
+        <label><input type="radio" name="exp" value="work"> 仕事で経理・会計をしている（していた）</label>
+      </div>
     </div>
     <label class="field">ニックネーム（任意・本名でなくてOK）
       <input id="nick" type="text" maxlength="20" autocomplete="off">

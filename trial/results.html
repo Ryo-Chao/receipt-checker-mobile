@@ -40,10 +40,25 @@ $("calc").addEventListener("click", async () => {
     try { people.push(decodeResult(m[1])); } catch { /* 読めない行は飛ばす */ }
   }
   const G = { a: newAgg(), b: newAgg() };
+  const GX = {};          // 経験 × 群
   const perStim = {};
+  const persons = [];     // 1人ずつの集計（CSV用）
   for (const p of people) {
     const g = G[p.g]; if (!g) continue;
-    g.n += 1;
+    const xk = (p.x || "?") + "/" + p.g;
+    const gx = GX[xk] ||= newAgg();
+    const me = newAgg();
+    g.n += 1; gx.n += 1; me.n = 1;
+    for (const [id, marks, ms] of p.a) {
+      const s = byId[id]; if (!s) continue;
+      const E = new Set(s.errors || []), M = new Set(marks);
+      for (const t of [gx, me]) {
+        for (const x of E) { t.err += 1; t.hit += M.has(x) ? 1 : 0; if (flagged[id].has(x)) { t.errF += 1; t.hitF += M.has(x) ? 1 : 0; } else { t.errU += 1; t.hitU += M.has(x) ? 1 : 0; } }
+        t.fa += [...M].filter((x) => !E.has(x)).length; t.items += 1; t.ms += ms;
+        for (const x of flagged[id]) { if (x === MISSING || E.has(x)) continue; t.faRows += 1; t.faHit += M.has(x) ? 1 : 0; }
+      }
+    }
+    persons.push({ g: p.g, x: p.x || "", n: p.n || "", d: p.d || "", ...me });
     for (const [id, marks, ms] of p.a) {
       const s = byId[id]; if (!s) continue;
       const E = new Set(s.errors || []), M = new Set(marks);
@@ -73,7 +88,26 @@ $("calc").addEventListener("click", async () => {
     const ps = perStim[s.id] || { a: [0, 0], b: [0, 0] };
     html += `<tr><td>${s.id} ${s.label || ""}</td><td>${s.errors.length}</td><td>${pct(...ps.a)}</td><td>${pct(...ps.b)}</td></tr>`;
   }
-  $("out").innerHTML = html + "</table></div>";
+  html += "</table></div>";
+  const XN = { none: "経験なし", study: "勉強した", work: "仕事で", "?": "不明" };
+  html += `<div class="card"><h3>簿記・経理の経験ごと（AIの誤りに気づいた割合）</h3><table class="res"><tr><th>経験</th><th>a：要確認あり</th><th>b：要確認なし</th></tr>`;
+  for (const x of ["none", "study", "work", "?"]) {
+    const A = GX[x + "/a"], B = GX[x + "/b"];
+    if (!A && !B) continue;
+    const cell = (t) => (t ? `${pct(t.hit, t.err)}（${t.n}人）` : "—");
+    html += `<tr><td>${XN[x]}</td><td>${cell(A)}</td><td>${cell(B)}</td></tr>`;
+  }
+  html += `</table><button class="btn block" id="csv">1人ずつの結果を CSV で保存</button></div>`;
+  $("out").innerHTML = html;
+  $("csv").onclick = () => {
+    const head = ["群", "経験", "ニックネーム", "日付", "誤りの数", "気づいた数", "要確認になる誤り", "うち気づいた", "検算で見つからない誤り", "うち気づいた", "正しい行を間違いとした数", "誤報の行", "うち間違いとした", "合計時間(秒)"];
+    const rows = persons.map((q) => [q.g, q.x, q.n, q.d, q.err, q.hit, q.errF, q.hitF, q.errU, q.hitU, q.fa, q.faRows, q.faHit, (q.ms / 1000).toFixed(1)]);
+    const esc = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const text = "\ufeff" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "trial_results.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
 });
 function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, faRows: 0, faHit: 0, items: 0, ms: 0 }; }
 </script>
