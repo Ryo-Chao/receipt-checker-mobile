@@ -85,7 +85,8 @@ async function main() {
   $("hint-note").hidden = group !== "a";
   $("credits").textContent = data.credits || "";
   order = shuffle(data.items.map((_, i) => i));
-  $("go").addEventListener("click", () => { show("task"); render(); });
+  $("agree").addEventListener("change", (e) => { $("go").disabled = !e.target.checked; });
+  $("go").addEventListener("click", () => { if (!$("agree").checked) return; show("task"); render(); });
   $("next").addEventListener("click", next);
   $("copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("AIチェック結果 " + $("code").value); $("copy").textContent = "コピーしました"; }

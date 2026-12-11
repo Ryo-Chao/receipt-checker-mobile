@@ -24,10 +24,21 @@
       <p class="muted">全部で10分ほどです。正解・不正解で何かを評価するものではありません。</p>
       <p class="muted" id="hint-note" hidden>黄色・赤の行は、計算で確かめて「要確認」になった行です（参考情報です。正しいとは限りません）。</p>
     </div>
+    <div class="card">
+      <h3>この試用について</h3>
+      <ul class="muted consent">
+        <li>大学のAIコンテスト（U23 AIチャンピオンシップ 2027）に出す作品のための試用です。AIの読み取りの誤りに、人がどのくらい気づけるかを調べます。</li>
+        <li>記録するのは、タップした行・かかった時間・表示の種類だけです。氏名などの個人情報は記録しません。</li>
+        <li>結果は、人数と割合だけを作品の資料（企画書・動画）に使います。</li>
+        <li>参加は自由です。途中でやめてもかまいません（最後に結果を送らなければ、何も残りません）。</li>
+        <li>レシートの写真は公開データセットのもので、個人名などは隠してあります。</li>
+      </ul>
+      <label class="agree"><input type="checkbox" id="agree"> 上の内容を読んで、協力することに同意します</label>
+    </div>
     <label class="field">ニックネーム（任意・本名でなくてOK）
       <input id="nick" type="text" maxlength="20" autocomplete="off">
     </label>
-    <button id="go" class="btn primary block">はじめる</button>
+    <button id="go" class="btn primary block" disabled>はじめる</button>
     <p class="muted credits" id="credits"></p>
   </div>
 </section>
