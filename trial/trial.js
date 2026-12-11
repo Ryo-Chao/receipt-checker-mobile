@@ -79,6 +79,30 @@ function next() {
   $("code").value = code;
   $("line").href = "https://line.me/R/msg/text/?" + encodeURIComponent("AIチェック結果 " + code);
   show("done");
+  submit(code);
+}
+
+// 結果の自動送信（書き込み専用。送れなかったときは LINE で送ってもらう）
+const SB_URL = "https://sxuqybekqmgxevcejhgm.supabase.co";
+const SB_KEY = "sb_publishable_4LK5m-hwMPTYxm9he7BMSQ_M8VJ-znl";
+async function submit(code) {
+  $("sending").hidden = false; $("sent-ok").hidden = true; $("fallback").hidden = true;
+  let ok = false;
+  for (let i = 0; i < 3 && !ok; i++) {
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 12000);
+      const res = await fetch(`${SB_URL}/rest/v1/trial_results`, {
+        method: "POST", signal: ctl.signal,
+        headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ code }),
+      });
+      clearTimeout(timer);
+      ok = res.ok;
+    } catch { /* もう一度 */ }
+    if (!ok) await new Promise((r) => setTimeout(r, 1500));
+  }
+  $("sending").hidden = true; $("sent-ok").hidden = !ok; $("fallback").hidden = ok;
 }
 
 let experience = "";
@@ -99,6 +123,7 @@ async function main() {
   if (!window.matchMedia("(pointer: coarse)").matches) $("photo-tip").textContent = "写真をクリックすると拡大します（スクロールで動かせます）";
   $("photo-box").addEventListener("click", () => { if (!window.matchMedia("(pointer: coarse)").matches) $("photo-box").classList.toggle("zoom"); });
   $("next").addEventListener("click", next);
+  $("retry").addEventListener("click", () => submit($("code").value));
   $("copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("AIチェック結果 " + $("code").value); $("copy").textContent = "コピーしました"; }
     catch { $("code").select(); }

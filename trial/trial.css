@@ -43,3 +43,5 @@
   #task .photo.zoom { cursor: zoom-out; }
   #task .tl-side .card:first-child { margin-top: 0; }
 }
+
+.sent { font-size: 18px; font-weight: 700; color: var(--green); margin: 4px 0 6px; }

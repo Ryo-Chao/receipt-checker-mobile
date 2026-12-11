@@ -34,10 +34,12 @@ $("calc").addEventListener("click", async () => {
     if (c.failed.length) flagged[s.id].add(MISSING);
   }
   const people = [];
-  for (const line of $("codes").value.split(/\n+/)) {
-    const m = line.match(/([A-Za-z0-9_-]{20,})/);
-    if (!m) continue;
-    try { people.push(decodeResult(m[1])); } catch { /* 読めない行は飛ばす */ }
+  // 貼られた文字の中から、結果コード（eyJ… で始まる文字列）をすべて拾う（LINE の文面でも、表から書き出した CSV でもよい）
+  const seen = new Set();
+  for (const tok of $("codes").value.match(/eyJ[A-Za-z0-9_-]{40,}/g) || []) {
+    if (seen.has(tok)) continue;      // 同じ結果を2回貼っても1回だけ数える
+    seen.add(tok);
+    try { people.push(decodeResult(tok)); } catch { /* 読めないものは飛ばす */ }
   }
   const G = { a: newAgg(), b: newAgg() };
   const GX = {};          // 経験 × 群

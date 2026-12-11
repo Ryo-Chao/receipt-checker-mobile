@@ -31,7 +31,8 @@
         <li>個人で開発しているアプリ（AIがレシートを読み取るツール）の試用です。AIの読み取りの誤りに、人がどのくらい気づけるかを見ます（大学の研究ではありません）。</li>
         <li>記録するのは、タップした行・かかった時間・表示の種類だけです。氏名などの個人情報は記録しません。</li>
         <li>結果は、人数と割合だけを、アプリの改善と紹介資料に使います。</li>
-        <li>参加は自由です。途中でやめてもかまいません（最後に結果を送らなければ、何も残りません）。</li>
+        <li>参加は自由です。途中でやめてもかまいません（途中でやめた場合は、何も記録されません）。</li>
+        <li>最後の1枚まで終えると、結果が自動で送信されます。</li>
         <li>レシートの写真は公開データセットのもので、個人名などは隠してあります。</li>
       </ul>
       <label class="agree"><input type="checkbox" id="agree"> 上の内容を読んで、協力することに同意します</label>
@@ -70,8 +71,16 @@
 <section id="done" class="view" hidden>
   <div class="bar"><h1>ありがとうございました</h1></div>
   <div class="pad">
-    <div class="card">
-      <p class="muted">下のボタンで、結果をLINEで送ってください（または下の文字をコピーして送ってください）。</p>
+    <div class="card" id="sent-ok" hidden>
+      <p class="sent">✓ 結果を送信しました。</p>
+      <p class="muted">これで終わりです。ご協力ありがとうございました。このページは閉じて大丈夫です。</p>
+    </div>
+    <div class="card" id="sending">
+      <p class="muted">結果を送信しています…</p>
+    </div>
+    <div class="card" id="fallback" hidden>
+      <p class="muted"><b>自動で送信できませんでした。</b>お手数ですが、下のボタンで結果をLINEで送ってください（または下の文字をコピーして送ってください）。</p>
+      <button id="retry" class="btn block">もう一度送信してみる</button>
       <a id="line" class="btn primary block" href="#">LINEで結果を送る</a>
       <button id="copy" class="btn block">結果をコピー</button>
       <textarea id="code" readonly rows="5"></textarea>
