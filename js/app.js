@@ -4,7 +4,7 @@ import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, 
 import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
 
-const VERSION = "0.4.5";
+const VERSION = "0.5.0";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -58,7 +58,7 @@ async function renderHome() {
     const url = r.image ? URL.createObjectURL(r.image) : "";
     if (url) homeUrls.push(url);
     const rc = r.receipt || {};
-    const nFail = runChecks(rc).n_fail;
+    const nFail = runChecks(rc, undefined, (r.second && r.second.receipt) || null).n_fail;
     return `<button class="hist" data-id="${esc(r.id)}">
       ${url ? `<img src="${url}" alt="">` : ""}
       <div class="grow"><div class="t">${esc(rc.store_name || "（店名なし）")}</div>
@@ -102,6 +102,7 @@ async function handleFiles(fileList) {
   const key = db.getSetting("apiKey");
   if (!key) { showHomeError("先に APIキーを設定してください", "右上の歯車から設定できます。"); return; }
   const model = db.getSetting("model", DEFAULT_MODEL);
+  const secondModel = db.getSetting("secondModel", "");
   let last = null, done = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
@@ -109,12 +110,16 @@ async function handleFiles(fileList) {
     try {
       loading(`写真を準備中…${n}`);
       const { b64, blob } = await toJpeg(f);
-      loading(`AIが読み取り中…${n}`, "10〜30秒ほどかかります");
+      loading(`AIが読み取り中…${n}`, secondModel ? "別のモデルでも同時に読んでいます（10〜40秒ほど）" : "10〜30秒ほどかかります");
+      // 二次読取：別のモデルでも同時に読む（失敗しても、ふつうの読み取り結果は使う）
+      const p2 = secondModel ? readReceipt(b64, key, secondModel).then((r) => ({ model: r.model, seconds: r.seconds, usage: r.usage, receipt: r.receipt }),
+                                                                       (e) => ({ model: secondModel, error: e.message || String(e) })) : null;
       const res = await readReceipt(b64, key, model);
+      const second = p2 ? await p2 : null;
       const rec = {
         id: newId(), created: new Date().toISOString(), source_name: f.name, model: res.model, seconds: res.seconds,
         usage: res.usage, image: blob, receipt_ai: res.receipt, receipt: clone(res.receipt), gold: false,
-        gold_receipt: null, credit_account: null, accounts_ai: null,
+        gold_receipt: null, credit_account: null, accounts_ai: null, second,
       };
       await db.putRecord(rec);
       last = rec; done++;
@@ -134,7 +139,7 @@ async function openRecord(rec) {
   if (current && current.image_url && !current.demo) URL.revokeObjectURL(current.image_url);
   current = {
     id: rec.id, demo: false, receipt: rec.receipt, gold: rec.gold, credit_account: rec.credit_account,
-    image_url: rec.image ? URL.createObjectURL(rec.image) : "", model: rec.model, seconds: rec.seconds,
+    image_url: rec.image ? URL.createObjectURL(rec.image) : "", model: rec.model, seconds: rec.seconds, second: rec.second || null,
   };
   showView("detail");
   renderDetail();
@@ -173,7 +178,7 @@ function renderDetail() {
   const items = r.items || [];
   $("#detailBody").innerHTML = `
     ${current.image_url ? `<img class="photo" id="photo" src="${esc(current.image_url)}" alt="領収書の写真">
-      <div class="photo-cap">写真をタップすると大きく見られます${current.model ? `｜${esc(current.model)}（${current.seconds}秒）` : ""}${current.demo ? "｜架空のデモデータ" : ""}</div>` : ""}
+      <div class="photo-cap">写真をタップすると大きく見られます${current.model ? `｜${esc(current.model)}（${current.seconds}秒）` : ""}${current.second ? (current.second.receipt ? `｜二次読取 ${esc(current.second.model)}` : "｜二次読取は失敗") : ""}${current.demo ? "｜架空のデモデータ" : ""}</div>` : ""}
     <div id="summary"></div>
     <div id="findings"></div>
     <div class="legend"><span class="r">写真と見比べて</span><span class="a">合わない式にも出てくる</span><span class="g">検算で確認できた</span></div>
@@ -296,7 +301,7 @@ function edited() {
 
 // ---------------------------------------------------------------- 検算の表示
 function recheck() {
-  current.checks = runChecks(current.receipt, current.demo ? DEMO_TODAY : todayISO());
+  current.checks = runChecks(current.receipt, current.demo ? DEMO_TODAY : todayISO(), (current.second && current.second.receipt) || null);
   current.journal = buildJournal(current.receipt, current.credit_account || null);
   renderChecks();
   renderJournal();
@@ -403,6 +408,7 @@ async function openSettings() {
   $("#keyInput").type = "password";
   $("#keyState").textContent = key ? `設定済み（…${key.slice(-4)}）` : "まだ設定されていません";
   $("#modelSel").value = db.getSetting("model", DEFAULT_MODEL);
+  $("#secondSel").value = db.getSetting("secondModel", "");
   $("#ver").textContent = ` v${VERSION}`;
   // 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく
   const recs = await db.listRecords();
@@ -472,6 +478,7 @@ function init() {
   };
   $("#keyShow").onclick = () => { const k = $("#keyInput"); k.type = k.type === "password" ? "text" : "password"; };
   $("#modelSel").onchange = (e) => { db.setSetting("model", e.target.value); toast("モデルを変更しました"); };
+  $("#secondSel").onchange = (e) => { db.setSetting("secondModel", e.target.value); toast(e.target.value ? "二次読取を使います" : "二次読取を使いません"); };
   $("#exportCsv").onclick = () => {
     if (!prepared.csv) { toast("確定した領収書がまだありません", true); return; }
     shareFile(`journal_${stamp()}.csv`, prepared.csv, "text/csv");

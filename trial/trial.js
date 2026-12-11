@@ -28,6 +28,8 @@ function render() {
   const st = data.items[order[pos]];
   $("progress").textContent = `${pos + 1} / ${order.length}`;
   $("photo").src = st.image;
+  $("photo-box").classList.remove("zoom");
+  $("photo-box").scrollTo(0, 0);
   const rows = rowsOf(st.receipt);
   const chk = group === "a" ? checksOf(st.receipt, st.today || data.today) : { status: {}, failed: [] };
   const table = document.createElement("table");
@@ -73,13 +75,14 @@ function next() {
   marked = new Set();
   pos += 1;
   if (pos < order.length) { render(); window.scrollTo(0, 0); return; }
-  const code = encodeResult({ v: 2, s: data.version, g: group, x: experience, n: $("nick").value.trim().slice(0, 20), d: new Date().toISOString().slice(0, 10), a: answers });
+  const code = encodeResult({ v: 2, s: data.version, g: group, x: experience, w: wide() ? "pc" : "sp", n: $("nick").value.trim().slice(0, 20), d: new Date().toISOString().slice(0, 10), a: answers });
   $("code").value = code;
   $("line").href = "https://line.me/R/msg/text/?" + encodeURIComponent("AIチェック結果 " + code);
   show("done");
 }
 
 let experience = "";
+const wide = () => window.matchMedia("(min-width: 900px)").matches;
 
 async function main() {
   data = await (await fetch("stimuli.json", { cache: "no-store" })).json();
@@ -92,6 +95,9 @@ async function main() {
   $("agree").addEventListener("change", ready);
   document.querySelectorAll('input[name="exp"]').forEach((r) => r.addEventListener("change", ready));
   $("go").addEventListener("click", () => { if (!$("agree").checked || !exp()) return; experience = exp(); show("task"); render(); });
+  // パソコンでは、写真をクリックすると拡大・縮小する
+  if (!window.matchMedia("(pointer: coarse)").matches) $("photo-tip").textContent = "写真をクリックすると拡大します（スクロールで動かせます）";
+  $("photo-box").addEventListener("click", () => { if (!window.matchMedia("(pointer: coarse)").matches) $("photo-box").classList.toggle("zoom"); });
   $("next").addEventListener("click", next);
   $("copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("AIチェック結果 " + $("code").value); $("copy").textContent = "コピーしました"; }

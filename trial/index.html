@@ -54,12 +54,16 @@
 
 <section id="task" class="view" hidden>
   <div class="bar"><span class="sub" id="progress">1 / 20</span><span class="title">写真と見比べてください</span><span style="width:56px"></span></div>
-  <div class="pad">
-    <div class="photo" id="photo-box"><img id="photo" alt="レシートの写真"></div>
-    <p class="muted center small">写真はピンチで拡大できます</p>
-    <div class="card" id="reading"></div>
-    <div class="card notice" id="checks" hidden></div>
-    <button id="next" class="btn primary block">次へ</button>
+  <div class="pad tasklayout">
+    <div class="tl-photo">
+      <div class="photo" id="photo-box"><img id="photo" alt="レシートの写真"></div>
+      <p class="muted center small" id="photo-tip">写真はピンチで拡大できます</p>
+    </div>
+    <div class="tl-side">
+      <div class="card" id="reading"></div>
+      <div class="card notice" id="checks" hidden></div>
+      <button id="next" class="btn primary block">次へ</button>
+    </div>
   </div>
 </section>
 

@@ -33,3 +33,13 @@
 .exp label { display: flex; gap: 8px; align-items: center; font-size: 15px; padding: 7px 0; border-bottom: 1px solid #eef1f5; }
 .exp label:last-child { border-bottom: 0; }
 .exp input { width: 20px; height: 20px; flex: none; }
+
+/* パソコンなど横に広い画面：写真を左、読み取り結果を右に並べる */
+.photo.zoom img { width: 200%; max-width: none; }
+@media (min-width: 900px) {
+  #task .tasklayout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.85fr); gap: 18px; max-width: 1280px; margin: 0 auto; align-items: start; }
+  #task .tl-photo { position: sticky; top: 64px; }
+  #task .photo { max-height: calc(100vh - 120px); cursor: zoom-in; }
+  #task .photo.zoom { cursor: zoom-out; }
+  #task .tl-side .card:first-child { margin-top: 0; }
+}

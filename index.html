@@ -98,6 +98,15 @@
         </select>
       </div>
       <div class="card">
+        <h3>二次読取</h3>
+        <p class="muted">別のモデルでもう一度読み、読み取りが違うところを「要確認」にします。APIの料金が少し増えます。</p>
+        <select id="secondSel">
+          <option value="">使わない</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 でもう一度読む</option>
+          <option value="claude-opus-5-5">Claude Opus 5.5 でもう一度読む</option>
+        </select>
+      </div>
+      <div class="card">
         <h3>書き出し</h3>
         <button class="btn block" id="exportCsv">確定した仕訳を CSV で書き出す</button>
         <button class="btn block" id="exportJson">全データを書き出す（JSON・写真なし）</button>

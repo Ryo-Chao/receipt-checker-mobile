@@ -155,7 +155,123 @@ function eq(id, title, fields, ok, detail, opt = {}) {
 
 const isMark = (it) => !!(it && it.reduced_rate_mark);
 
-export function runChecks(r, today) {
+// ---------------------------------------------------------------- 二次読取（別のモデルでもう一度読んだ結果との比較）
+const cleanRegno = (s) => String(s || "").replace(/[\s\-\u200b-\u200d\ufeff]/g, "").toUpperCase();
+const cleanName = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\u3000・･.,、。()（）「」\-ー_/]/g, "");
+
+function dice(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const bg = (x) => { const o = []; for (let i = 0; i < x.length - 1; i++) o.push(x.slice(i, i + 2)); return o.length ? o : [x]; };
+  const ga = bg(a), gb = bg(b), pool = [...gb];
+  let common = 0;
+  for (const g of ga) { const k = pool.indexOf(g); if (k >= 0) { pool.splice(k, 1); common++; } }
+  return (2 * common) / (ga.length + gb.length);
+}
+
+function align(xs, ys) {
+  const n = xs.length, m = ys.length;
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = xs[i] !== null && xs[i] === ys[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (xs[i] !== null && xs[i] === ys[j]) { out.push([i, j]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+export function compareReadings(r, s) {
+  const eqs = [];
+  const SECOND = "別のモデル";
+  const diff = (id, title, fields, detail, level = "warn") => eqs.push(eq(id, title, fields, false, detail, { level }));
+  const f = (v) => (Number.isInteger(v) ? yen(v) : (v !== null && v !== undefined && v !== "" ? String(v) : "空欄"));
+
+  const a = cleanName(r.store_name), b = cleanName(s.store_name);
+  if (a && b && !b.includes(a) && !a.includes(b) && dice(a, b) < 0.5)
+    diff("second_store_name", "二次読取：店名", ["store_name"], `${SECOND}は「${s.store_name}」と読んだ`);
+  if (s.date && r.date !== s.date)
+    diff("second_date", "二次読取：日付", ["date"], `${SECOND}は ${s.date} と読んだ（いまの値：${r.date || "空欄"}）`);
+  const ra = cleanRegno(r.registration_number), sb = cleanRegno(s.registration_number);
+  if (sb && ra !== sb) diff("second_regno", "二次読取：登録番号", ["registration_number"], `${SECOND}は ${sb} と読んだ（いまの値：${ra || "空欄"}）`);
+  for (const [k, label] of [["subtotal", "小計"], ["total", "合計"]]) {
+    const va = num(r[k]), vb = num(s[k]);
+    if (vb !== null && va !== vb) diff(`second_${k}`, `二次読取：${label}`, [k], `${SECOND}は ${f(vb)} と読んだ（いまの値：${f(va)}）`);
+  }
+
+  const ia = r.items || [], ib = s.items || [];
+  const xa = ia.map((it) => num(it.amount)), xb = ib.map((it) => num(it.amount));
+  const pairs = align(xa, xb);
+  const ma = new Set(pairs.map((p) => p[0])), mb = new Set(pairs.map((p) => p[1]));
+  for (const [i, j] of pairs) {
+    const qa = num(ia[i].quantity) || 1, qb = num(ib[j].quantity) || 1;
+    if (qa !== qb) diff(`second_items[${i}].quantity`, "二次読取：数量", [`items[${i}].quantity`, `items[${i}].amount`],
+      `「${ia[i].name}」の数量を${SECOND}は ${qb} と読んだ（いまの値：${qa}）`);
+    const ka = !!ia[i].reduced_rate_mark, kb = !!ib[j].reduced_rate_mark;
+    if (ka !== kb) diff(`second_items[${i}].mark`, "二次読取：軽減税率の印", [`items[${i}].reduced_rate_mark`],
+      `「${ia[i].name}」を${SECOND}は${kb ? "軽減税率（8%）" : "10%"}と読んだ`);
+  }
+  const restA = ia.map((_, i) => i).filter((i) => !ma.has(i));
+  const restB = ib.map((_, j) => j).filter((j) => !mb.has(j));
+  const usedB = new Set();
+  for (const i of restA) {
+    const lo = Math.max(-1, ...pairs.filter(([ii]) => ii < i).map(([, jj]) => jj));
+    const hi = Math.min(ib.length, ...pairs.filter(([ii]) => ii > i).map(([, jj]) => jj));
+    const cand = restB.filter((j) => lo < j && j < hi && !usedB.has(j));
+    if (cand.length) {
+      const j = cand[0]; usedB.add(j);
+      diff(`second_items[${i}].amount`, "二次読取：品目の金額", [`items[${i}].amount`],
+        `「${ia[i].name}」${f(xa[i])} を、${SECOND}は「${ib[j].name}」${f(xb[j])} と読んだ`);
+    } else {
+      diff(`second_items[${i}].extra`, "二次読取：品目", [`items[${i}].amount`],
+        `「${ia[i].name}」${f(xa[i])} は、${SECOND}の読み取りにない（読み過ぎの可能性）`);
+    }
+  }
+  for (const j of restB) {
+    if (usedB.has(j)) continue;
+    diff(`second_missing_item_${j}`, "二次読取：品目の読み落とし", [], `${SECOND}は「${ib[j].name}」${f(xb[j])} も品目として読んだ（読み落としの可能性）`);
+  }
+
+  const aa = (r.adjustments || []).map((x) => num(x.amount)), ab = (s.adjustments || []).map((x) => num(x.amount));
+  const pool = [...ab];
+  aa.forEach((v, i) => {
+    const k = pool.indexOf(v);
+    if (k >= 0) pool.splice(k, 1);
+    else diff(`second_adjustments[${i}]`, "二次読取：値引等", [`adjustments[${i}].amount`], `値引等 ${f(v)} は、${SECOND}の読み取りにない`);
+  });
+  for (const v of pool) {
+    if (v === null) continue;
+    const x = (s.adjustments || []).find((y) => num(y.amount) === v);
+    diff(`second_missing_adj_${v}`, "二次読取：値引等の読み落とし", [], `${SECOND}は「${x ? x.name : ""}」${f(v)} も値引等として読んだ（読み落としの可能性）`);
+  }
+
+  const byRate = (x) => {
+    const out = new Map();
+    (x.tax_lines || []).forEach((tl, i) => { const rate = num(tl.rate); if (rate !== null && !out.has(rate)) out.set(rate, [i, tl]); });
+    return out;
+  };
+  const ta = byRate(r), tb = byRate(s);
+  for (const [rate, [, tlb]] of tb) {
+    if (!ta.has(rate)) {
+      const vals = [num(tlb.taxable_amount) !== null ? `対象額 ${f(num(tlb.taxable_amount))}` : "",
+                    num(tlb.tax_amount) !== null ? `税額 ${f(num(tlb.tax_amount))}` : ""].filter(Boolean).join("・");
+      if (vals) diff(`second_missing_tax_${rate}`, `二次読取：${rate}%の行`, [], `${SECOND}は ${rate}% の${vals} を読んだ（読み落としの可能性）`);
+      continue;
+    }
+    const [i, tla] = ta.get(rate);
+    for (const [k, label] of [["taxable_amount", "対象額"], ["tax_amount", "税額"]]) {
+      const va = num(tla[k]), vb = num(tlb[k]);
+      if (vb !== null && va !== vb) diff(`second_tax_lines[${i}].${k}`, `二次読取：${rate}%の${label}`, [`tax_lines[${i}].${k}`],
+        `${SECOND}は ${rate}%の${label}を ${f(vb)} と読んだ（いまの値：${f(va)}）`);
+    }
+  }
+  return eqs;
+}
+
+export function runChecks(r, today, second = null) {
   const T = parseISODate(today || todayISO());
   const eqs = [];
   const items = r.items || [];
@@ -510,6 +626,9 @@ export function runChecks(r, today) {
   for (const f of r.unreadable_fields || []) {
     eqs.push(eq(`unreadable_${f}`, "AIが読みにくいと申告", [f], false, `${fieldLabel(r, f)} はAIが「はっきり読めない」と申告した`, { level: "warn" }));
   }
+
+  // ---------- 12. 二次読取（別のモデルの読み取りとの違い） ----------
+  if (second) eqs.push(...compareReadings(r, second));
 
   return summarize(r, eqs);
 }
