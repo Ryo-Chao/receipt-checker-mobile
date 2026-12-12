@@ -133,3 +133,8 @@ select.low { border-color: var(--amber); background: var(--amber-bg); }
 .syncline.ok { color: var(--green); } .syncline.err { color: var(--red); }
 details.fold > summary { font-weight: 600; font-size: 15px; cursor: pointer; }
 details.fold[open] > summary { margin-bottom: 8px; }
+.usageline { text-align: center; font-size: 13px; color: var(--sub); margin: 10px 0 0; }
+.usageline.out { color: var(--red); }
+.codebox { text-align: center; margin-top: 12px; }
+.codebox #codeText { font: 700 30px ui-monospace, Menlo, monospace; letter-spacing: .14em; }
+details.fold:not(.card) > summary { font-weight: 500; font-size: 14px; color: var(--sub); }

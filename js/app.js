@@ -1,11 +1,11 @@
 // 領収書検算ツール（スマホ版）
 import { runChecks, todayISO } from "./checks.js";
 import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv } from "./journal.js";
-import { DEFAULT_MODEL, normalize, readReceipt, suggestAccounts } from "./reader.js";
+import { DEFAULT_MODEL, HOSTED, hosted, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.6.1";
+const VERSION = "0.7.0";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -44,8 +44,7 @@ function showHomeError(title, detail = "") {
 
 // ---------------------------------------------------------------- ホーム
 async function renderHome() {
-  const hasKey = !!db.getSetting("apiKey");
-  $("#keyBanner").hidden = hasKey;
+  renderUsage();
   const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   $("#installTip").hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent) || db.getSetting("hideTip") === "1";
 
@@ -100,8 +99,7 @@ function newId() {
 async function handleFiles(fileList) {
   const files = [...fileList].filter((f) => (f.type || "").startsWith("image/") || /\.(heic|heif|jpe?g|png)$/i.test(f.name));
   if (!files.length) return;
-  const key = db.getSetting("apiKey");
-  if (!key) { showHomeError("先に APIキーを設定してください", "右上の歯車から設定できます。"); return; }
+  const key = db.getSetting("apiKey") || HOSTED;          // 自分のキーがなければ、体験版（サーバーの中継）
   const model = db.getSetting("model", DEFAULT_MODEL);
   const secondModel = db.getSetting("secondModel", "");
   let last = null, done = 0;
@@ -125,6 +123,7 @@ async function handleFiles(fileList) {
       await db.putRecord(rec);
       syncSoon();
       last = rec; done++;
+      refreshUsage();
     } catch (e) {
       hideLoading();
       showHomeError(`「${f.name}」を読み取れませんでした`, e.message);
@@ -368,7 +367,7 @@ async function suggest() {
   const target = current;
   const btn = $("#suggestBtn");
   if (btn) { btn.disabled = true; btn.textContent = "提案中…"; }
-  const key = db.getSetting("apiKey");
+  const key = db.getSetting("apiKey") || HOSTED;
   let res = null, source = "ai", err = null;
   if (key) {
     try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, db.getSetting("model", DEFAULT_MODEL)); }
@@ -404,6 +403,24 @@ function openViewer(url) {
   v.onclick = () => { if (v.classList.contains("zoom")) v.hidden = true; else v.classList.add("zoom"); };
 }
 
+// ---------------------------------------------------------------- 体験版の残り枚数
+hosted.url = cloud.sbUrl() + "/functions/v1/read";
+hosted.key = cloud.PUBLIC_KEY;
+hosted.token = () => cloud.token();
+hosted.onRemaining = (n) => { db.setSetting("trialLeft", String(n)); renderUsage(); };
+function renderUsage() {
+  const el = $("#usageLine"); if (!el) return;
+  const own = !!db.getSetting("apiKey"), left = db.getSetting("trialLeft", "");
+  el.hidden = own;
+  el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます" : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
+  el.classList.toggle("out", left !== "" && Number(left) <= 0);
+}
+async function refreshUsage() {
+  if (db.getSetting("apiKey")) return renderUsage();
+  try { const u = await cloud.usage(); if (u && typeof u.remaining === "number") db.setSetting("trialLeft", String(u.remaining)); } catch { /* つながらないときは前の数字のまま */ }
+  renderUsage();
+}
+
 // ---------------------------------------------------------------- クラウド同期
 let syncTimer = null;
 function syncSoon(ms = 300) {
@@ -426,27 +443,38 @@ function renderCloud() {
   if (line) {
     const hm = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
     line.className = "syncline" + (st.loggedIn ? (st.lastError ? " err" : " ok") : "");
-    line.textContent = !st.loggedIn ? "ログインすると、撮った領収書がパソコン版に届きます ›"
+    line.textContent = !st.loggedIn ? "パソコン版とつなぐと、撮った領収書が届きます ›"
       : st.lastError ? "同期できていません（押すと設定を開きます）" : `パソコン版と同期済み${hm ? "（" + hm + "）" : ""}・書き出しはパソコン版で`;
   }
   if (!$("#cloudOut")) return;
   $("#cloudOut").hidden = st.loggedIn; $("#cloudIn").hidden = !st.loggedIn;
   if (st.loggedIn) {
-    $("#cloudWho").textContent = st.email || "";
     const t = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "まだ";
     $("#cloudState").textContent = st.lastError ? `前回の同期でエラー：${st.lastError}` : `最後の同期：${t}`;
   }
 }
-async function cloudAuth(signup) {
-  const email = $("#cloudEmail").value.trim(), pass = $("#cloudPass").value;
-  if (!email || !pass) { toast("メールアドレスとパスワードを入れてください", true); return; }
-  loading(signup ? "登録しています…" : "ログインしています…", "");
+async function showCode() {
+  loading("合言葉を作っています…", "");
   try {
-    await (signup ? cloud.signUp(email, pass) : cloud.signIn(email, pass));
-    $("#cloudPass").value = "";
+    const code = await cloud.pairCreate();
+    $("#codeText").textContent = code.slice(0, 4) + " " + code.slice(4);
+    $("#codeBox").hidden = false;
+    renderCloud();
+    runSync(false);
+  } catch (e) { toast(e.message || String(e), true, 6000); }
+  finally { hideLoading(); }
+}
+async function enterCode() {
+  const code = $("#pairInput").value.trim();
+  if (code.replace(/[^A-Za-z0-9]/g, "").length < 8) { toast("合言葉（8文字）を入れてください", true); return; }
+  loading("つないでいます…", "");
+  try {
+    await cloud.pairClaim(code);
+    $("#pairInput").value = "";
     renderCloud();
     loading("同期しています…", "");
     await runSync(true);
+    refreshUsage();
   } catch (e) { toast(e.message || String(e), true, 6000); }
   finally { hideLoading(); }
 }
@@ -506,7 +534,6 @@ function init() {
   $("#camInput").onchange = (e) => { handleFiles(e.target.files); e.target.value = ""; };
   $("#libInput").onchange = (e) => { handleFiles(e.target.files); e.target.value = ""; };
   $("#openSettings").onclick = openSettings;
-  $("#keyBannerBtn").onclick = openSettings;
   $("#hideTip").onclick = () => { db.setSetting("hideTip", "1"); $("#installTip").hidden = true; };
   $("#backBtn").onclick = goHome;
   $("#settingsBack").onclick = goHome;
@@ -527,14 +554,20 @@ function init() {
     $("#keyInput").value = "";
     $("#keyState").textContent = `設定済み（…${v.slice(-4)}）`;
     toast("APIキーを保存しました");
+    renderUsage();
   };
   $("#syncLine").onclick = () => (cloud.status().loggedIn && !cloud.status().lastError ? runSync(true) : openSettings());
-  $("#cloudLogin").onclick = () => cloudAuth(false);
-  $("#cloudSignup").onclick = () => cloudAuth(true);
+  $("#keyClear").onclick = () => {
+    if (!db.getSetting("apiKey")) return;
+    if (!confirm("保存した APIキーを消して、体験版（キーなし）に戻しますか？")) return;
+    db.setSetting("apiKey", ""); $("#keyState").textContent = "まだ設定されていません"; renderUsage(); refreshUsage(); toast("APIキーを消しました");
+  };
+  $("#codeBtn").onclick = showCode;
+  $("#pairBtn").onclick = enterCode;
   $("#cloudSync").onclick = async () => { loading("同期しています…", ""); try { await runSync(true); } finally { hideLoading(); } };
   $("#cloudLogout").onclick = () => {
-    if (!confirm("ログアウトしますか？（この端末の領収書は残ります。クラウドの領収書も消えません）")) return;
-    cloud.signOut(); renderCloud(); toast("ログアウトしました");
+    if (!confirm("同期を止めますか？（この端末の領収書は残ります。クラウドの領収書も消えません）")) return;
+    cloud.unlink(); $("#codeBox").hidden = true; renderCloud(); toast("同期を止めました");
   };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(500); });
   $("#keyShow").onclick = () => { const k = $("#keyInput"); k.type = k.type === "password" ? "text" : "password"; };
@@ -553,6 +586,7 @@ function init() {
   };
   renderHome();
   renderCloud();
+  refreshUsage();
   syncSoon(800);
 }
 

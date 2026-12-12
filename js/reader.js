@@ -22,31 +22,55 @@ const HINTS = {
   529: "Claude が混み合っています。少し待ってから試してください",
 };
 
+// 体験版：自分のキーがないときは、サーバーの中継を使う（キーはサーバーにあり、回数に上限がある）。
+// apiKey に HOSTED を渡すと中継を使う。場所と身元は app.js が入れる
+export const HOSTED = "hosted";
+export const hosted = { url: null, key: null, token: null, onRemaining: null };
+const HOSTED_TYPES = ["quota_device", "quota_day", "setup", "auth", "bad_request", "too_large"];
+
 export async function post(body, apiKey, timeoutMs = 180000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const useHosted = apiKey === HOSTED && !globalThis.RC_API_URL;
   let res;
   try {
-    res = await fetch(apiUrl(), {
+    let url = apiUrl(), headers = {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "anthropic-dangerous-direct-browser-access": "true",
+    };
+    if (useHosted) {
+      url = hosted.url;
+      headers = { apikey: hosted.key, Authorization: "Bearer " + (await hosted.token()), "content-type": "application/json" };
+    }
+    res = await fetch(url, {
       method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
+      headers,
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
   } catch (e) {
     if (e.name === "AbortError") throw new ReaderError(`${timeoutMs / 1000}秒待っても応答がありませんでした。もう一度試してください。`);
-    throw new ReaderError("Claude API に接続できませんでした。インターネット接続を確認してください。");
+    if (e instanceof ReaderError) throw e;
+    if (useHosted && e && e.name === "Error" && e.message && !/fetch|network|load failed/i.test(e.message)) throw new ReaderError(e.message);   // 身元を作れなかった、など
+    throw new ReaderError(useHosted ? "サーバーに接続できませんでした。インターネット接続を確認してください。" : "Claude API に接続できませんでした。インターネット接続を確認してください。");
   } finally {
     clearTimeout(timer);
   }
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch { /* 下で扱う */ }
+  if (useHosted) {
+    const left = res.headers.get("x-rc-remaining");
+    if (left !== null && hosted.onRemaining) hosted.onRemaining(Number(left));
+    if (!res.ok && HOSTED_TYPES.includes(data?.error?.type)) {
+      const e = new ReaderError(data.error.message, res.status);
+      e.kind = data.error.type;
+      throw e;
+    }
+    if (res.status === 404) throw new ReaderError("サーバーの準備ができていません（読み取りの中継が見つかりません）。", 404);
+  }
   if (!res.ok) {
     const msg = data?.error?.message || text.slice(0, 200);
     const base = HINTS[res.status] || `エラーが起きました（${res.status}）`;

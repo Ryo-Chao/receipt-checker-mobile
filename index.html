@@ -29,11 +29,6 @@
       </button>
     </header>
     <main class="pad">
-      <div id="keyBanner" class="card notice" hidden>
-        <b>最初に Claude の APIキーを設定してください</b>
-        <div class="muted">キーはこの端末の中にだけ保存されます。</div>
-        <button class="btn primary small" id="keyBannerBtn">設定を開く</button>
-      </div>
       <div id="installTip" class="card tip" hidden>
         Safari の共有ボタン <svg class="share-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> →「ホーム画面に追加」で、アプリのように使えます。
         <button class="link" id="hideTip">閉じる</button>
@@ -52,6 +47,7 @@
         </label>
         <button class="btn" id="demoBtn">デモを見る</button>
       </div>
+      <p class="usageline" id="usageLine" hidden></p>
       <button class="syncline" id="syncLine"></button>
 
       <h2>読み取り履歴</h2>
@@ -79,15 +75,32 @@
       <span style="width:56px"></span>
     </header>
     <main class="pad">
-      <div class="card">
-        <h3>Claude の APIキー</h3>
-        <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
-        <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
-        <div class="row2">
-          <button class="btn primary" id="keySave">保存</button>
-          <button class="btn" id="keyShow">表示</button>
+      <div class="card" id="cloudCard">
+        <h3>パソコンとつなぐ</h3>
+        <div id="cloudOut">
+          <p class="muted">合言葉をパソコン版に入れると、この端末で撮った領収書がパソコン版に届きます。ログインは要りません。</p>
         </div>
-        <div class="muted" id="keyState"></div>
+        <div id="cloudIn" hidden>
+          <p><b>同期しています</b></p>
+          <p class="muted" id="cloudState"></p>
+          <div class="row">
+            <button class="btn primary" id="cloudSync">今すぐ同期</button>
+            <button class="btn" id="cloudLogout">同期を止める</button>
+          </div>
+        </div>
+        <button class="btn block primary" id="codeBtn" style="margin-top:10px">合言葉を表示する</button>
+        <div id="codeBox" class="codebox" hidden>
+          <div id="codeText"></div>
+          <p class="muted">10分だけ有効・1回だけ使えます。パソコン版の右上「スマホとつなぐ」に入れてください。</p>
+        </div>
+        <details class="fold" style="margin-top:12px">
+          <summary>ほかの端末の合言葉を入れる</summary>
+          <div class="row">
+            <input id="pairInput" type="text" placeholder="合言葉（8文字）" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+            <button class="btn primary" id="pairBtn" style="flex:0 0 auto">つなぐ</button>
+          </div>
+        </details>
+        <p class="muted" style="margin-top:10px">つなぐと、領収書と写真がクラウド（国外・韓国ソウル）に保存されます。つながない間は、この端末の中だけに保存されます。体験版のため、ブラウザのデータを消すと、つながりは元に戻せません。</p>
       </div>
       <div class="card">
         <h3>読み取りに使うモデル</h3>
@@ -96,26 +109,6 @@
           <option value="claude-opus-5-5">Claude Opus 5.5（高精度・高め）</option>
           <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
         </select>
-      </div>
-      <div class="card" id="cloudCard">
-        <h3>クラウド同期</h3>
-        <div id="cloudOut">
-          <p class="muted">ログインすると、領収書がクラウドに保存され、パソコン版と同じ内容になります（APIキーは同期されません）。データは国外（韓国・ソウル）のサーバーに保存されます。</p>
-          <input id="cloudEmail" type="email" placeholder="メールアドレス" autocomplete="username" autocapitalize="off">
-          <input id="cloudPass" type="password" placeholder="パスワード（6文字以上）" autocomplete="current-password" style="margin-top:8px">
-          <div class="row" style="margin-top:8px">
-            <button class="btn primary" id="cloudLogin">ログイン</button>
-            <button class="btn" id="cloudSignup">新規登録</button>
-          </div>
-        </div>
-        <div id="cloudIn" hidden>
-          <p><b id="cloudWho"></b> でログイン中</p>
-          <p class="muted" id="cloudState"></p>
-          <div class="row">
-            <button class="btn primary" id="cloudSync">今すぐ同期</button>
-            <button class="btn" id="cloudLogout">ログアウト</button>
-          </div>
-        </div>
       </div>
       <div class="card">
         <h3>二次読取</h3>
@@ -131,6 +124,18 @@
         <div class="muted" id="dataInfo"></div>
         <button class="btn danger block" id="clearData">すべてのデータを削除</button>
       </div>
+      <details class="card fold">
+        <summary>自分の Claude APIキーを使う（任意）</summary>
+        <div class="muted">体験版は、キーなしで決まった枚数まで読み取れます。自分のキーを入れると、枚数の制限なしで使えます（Opus も選べます）。</div>
+        <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
+        <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+        <div class="row2">
+          <button class="btn primary" id="keySave">保存</button>
+          <button class="btn" id="keyShow">表示</button>
+          <button class="btn" id="keyClear">キーを消す</button>
+        </div>
+        <div class="muted" id="keyState"></div>
+      </details>
       <details class="card fold">
         <summary>書き出し（パソコン版を使わない場合）</summary>
         <button class="btn block" id="exportCsv">確定した仕訳を CSV で書き出す</button>

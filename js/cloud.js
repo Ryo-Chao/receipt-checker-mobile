@@ -1,12 +1,14 @@
-// クラウド同期（Supabase）。スマホ版とパソコン版で、同じアカウントの領収書をそろえる。
+// クラウド（Supabase）。体験版はログインなし：端末ごとに身元を自動で作り、合言葉でパソコン版とつなぐ。
+// つないだ端末どうし（同じ「スペース」）で、領収書をそろえる。
 // - 同期するもの：写真・読み取り結果・直した内容・確定の状態・二次読取の結果
 // - 同期しないもの：Claude の APIキー
 // - 両方で同じ領収書を直したときは、あとで直した方を残す
 import * as db from "./db.js";
 
+export const PUBLIC_KEY = "sb_publishable_4LK5m-hwMPTYxm9he7BMSQ_M8VJ-znl";
 const DEFAULT_URL = "https://sxuqybekqmgxevcejhgm.supabase.co";
 const SB_KEY = "sb_publishable_4LK5m-hwMPTYxm9he7BMSQ_M8VJ-znl";
-const sbUrl = () => db.getSetting("sbUrl", "") || DEFAULT_URL;     // テストのときだけ差し替える
+export const sbUrl = () => db.getSetting("sbUrl", "") || DEFAULT_URL;     // テストのときだけ差し替える
 const TABLE = "receipts", BUCKET = "receipts";
 
 const MESSAGES = {
@@ -15,6 +17,7 @@ const MESSAGES = {
   weak_password: "パスワードは6文字以上にしてください。",
   email_address_invalid: "メールアドレスの形が正しくありません。",
   over_request_rate_limit: "操作が多すぎます。少し待ってからもう一度試してください。",
+  anonymous_provider_disabled: "サーバーの準備ができていません（ログインなしの利用が無効になっています）。",
   email_not_confirmed: "メールアドレスの確認が終わっていません。",
 };
 
@@ -49,10 +52,37 @@ function toSession(j) {
   return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600),
            user_id: j.user.id, email: j.user.email };
 }
-export const status = () => { const s = loadSession(); return { loggedIn: !!(s && s.refresh_token), email: s ? s.email : null, lastSync: db.getSetting("cloudLastSync", ""), lastError: db.getSetting("cloudLastError", "") }; };
-export async function signUp(email, password) { const s = toSession(await request("POST", "/auth/v1/signup", { body: { email, password } })); saveSession(s); return s; }
-export async function signIn(email, password) { const s = toSession(await request("POST", "/auth/v1/token?grant_type=password", { body: { email, password } })); saveSession(s); return s; }
-export function signOut() { saveSession(null); db.setSetting("cloudLastPull", ""); db.setSetting("cloudLastError", ""); }
+// loggedIn＝ほかの端末とつないでいる（同期する）。身元そのものは、つないでいなくても持っている
+export const status = () => { const s = loadSession(); return { loggedIn: !!(s && s.refresh_token) && db.getSetting("cloudOn", "") === "1", email: s ? s.email : null, lastSync: db.getSetting("cloudLastSync", ""), lastError: db.getSetting("cloudLastError", "") }; };
+// 正式版で使う、メールアドレスでのログイン（体験版の画面からは使っていない）
+export async function signUp(email, password) { const s = toSession(await request("POST", "/auth/v1/signup", { body: { email, password } })); saveSession(s); db.setSetting("cloudOn", "1"); return s; }
+export async function signIn(email, password) { const s = toSession(await request("POST", "/auth/v1/token?grant_type=password", { body: { email, password } })); saveSession(s); db.setSetting("cloudOn", "1"); return s; }
+// 同期を止める（端末の身元は残す）
+export function unlink() { db.setSetting("cloudOn", ""); db.setSetting("cloudLastError", ""); }
+
+// ---------------------------------------------------------------- 端末の身元・合言葉・回数
+let making = null;
+async function device() {
+  let s = null;
+  try { s = await fresh(); } catch (e) { if (e.code !== "session_expired") throw e; }
+  if (s) return s;
+  if (!making) making = request("POST", "/auth/v1/signup", { body: {} }).then((j) => { const n = toSession(j); saveSession(n); return n; }).finally(() => { making = null; });
+  return making;
+}
+// 読み取りの中継に見せる身元（トークン）
+export async function token() { return (await device()).access_token; }
+const rpc = async (name, args) => request("POST", `/rest/v1/rpc/${name}`, { token: (await device()).access_token, body: args || {} });
+// 合言葉を作る（10分だけ有効・1回だけ使える）。作った時点で、この端末の領収書をクラウドに置きはじめる
+export async function pairCreate() { const code = await rpc("pair_create"); db.setSetting("cloudOn", "1"); return code; }
+// 合言葉を入れて、相手の端末とつなぐ
+export async function pairClaim(code) {
+  const r = await rpc("pair_claim", { p_code: code });
+  if (!r || !r.ok) throw new CloudError("合言葉が違うか、期限（10分）が切れています。もう一度表示してください。");
+  db.setSetting("cloudOn", "1"); db.setSetting("cloudLastPull", "");
+  return true;
+}
+// 体験版の残り枚数
+export const usage = () => rpc("usage_status");
 
 async function fresh() {
   let s = loadSession();
@@ -93,10 +123,16 @@ async function doSync() {
   const stats = { pulled: 0, pushed: 0, deleted: 0 };
   let s;
   try {
+    if (!status().loggedIn) return { skipped: true };
     s = await fresh();
     if (!s) return { skipped: true };
     const tok = s.access_token;
-    if (db.getSetting("cloudUser", "") !== s.user_id) { db.setSetting("cloudUser", s.user_id); db.setSetting("cloudLastPull", ""); }
+    // 写真の置き場所・行の持ち主は「スペース」（つないだ端末どうしで同じ）
+    const space = (await request("POST", "/rest/v1/rpc/my_space", { token: tok, body: {} })) || s.user_id;
+    if (db.getSetting("cloudUser", "") !== space) {
+      db.setSetting("cloudUser", space); db.setSetting("cloudLastPull", "");
+      for (const rec of await db.listRecords()) { rec.dirty = true; rec.remote_updated_at = null; rec.image_uploaded = false; await db.putRecord(rec, { fromCloud: true }); }   // 手元の分は送り直して合流する
+    }
 
     // 1) クラウドで変わった分を受け取る
     let newest = db.getSetting("cloudLastPull", ""), offset = 0;
@@ -127,7 +163,7 @@ async function doSync() {
 
     // 2) 端末で消した分を伝える
     for (const id of db.tombstones()) {
-      await request("POST", `/rest/v1/${TABLE}?on_conflict=user_id,id`, { token: tok, body: { id, data: { id }, deleted: true },
+      await request("POST", `/rest/v1/${TABLE}?on_conflict=space_id,id`, { token: tok, body: { id, data: { id }, deleted: true },
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" } });
       db.clearTombstone(id);
     }
@@ -135,7 +171,7 @@ async function doSync() {
     // 3) 端末で変わった分を送る
     for (const rec of await db.listRecords()) {
       if (!rec.dirty && rec.remote_updated_at) continue;
-      const path = `${s.user_id}/${rec.id}.jpg`;
+      const path = `${space}/${rec.id}.jpg`;
       if (rec.image && !rec.image_uploaded) {
         await request("POST", `/storage/v1/object/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { token: tok, body: rec.image,
           headers: { "Content-Type": "image/jpeg", "x-upsert": "true" } });
@@ -143,7 +179,7 @@ async function doSync() {
       if (!rec.edited) rec.edited = rec.confirmed || rec.created || new Date().toISOString();
       const row = { id: rec.id, data: toDoc(rec), deleted: false };
       if (rec.image) row.image_path = path;
-      const out = await request("POST", `/rest/v1/${TABLE}?on_conflict=user_id,id`, { token: tok, body: row,
+      const out = await request("POST", `/rest/v1/${TABLE}?on_conflict=space_id,id`, { token: tok, body: row,
         headers: { Prefer: "resolution=merge-duplicates,return=representation" } });
       // 送っている間に端末でまた直されていたら、次の同期でもう一度送る
       const now = await db.getRecord(rec.id);
