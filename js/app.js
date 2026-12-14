@@ -10,7 +10,7 @@ import * as cloud from "./cloud.js";
 const FULL = globalThis.RC_EDITION === "full";
 const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
 
-const VERSION = "0.8.0";
+const VERSION = "0.8.1";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -462,6 +462,8 @@ function renderCloud() {
   }
   if (!$("#cloudOut")) return;
   $("#cloudOut").hidden = st.loggedIn; $("#cloudIn").hidden = !st.loggedIn;
+  $("#codeBtn").classList.toggle("primary", !st.loggedIn);          // つないだあとは、目立たせない
+  $("#codeBtn").textContent = st.loggedIn ? "もう1台つなぐ（合言葉を表示する）" : "合言葉を表示する";
   if (st.loggedIn) {
     const t = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "まだ";
     $("#cloudState").textContent = st.lastError ? `前回の同期でエラー：${st.lastError}` : `最後の同期：${t}`;

@@ -90,7 +90,11 @@ async function fresh() {
   if (s.expires_at - Date.now() / 1000 < 120) {
     try { s = toSession(await request("POST", "/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: s.refresh_token } })); saveSession(s); }
     catch (e) {
-      if (e.status === 400 || e.status === 401) { saveSession(null); throw new CloudError("ログインの期限が切れました。もう一度ログインしてください。", e.status, "session_expired"); }
+      if (e.status === 400 || e.status === 401) {
+        // 端末の身元が無効になった：つながりも切れている。同期を止めて、つなぎ直してもらう
+        saveSession(null); db.setSetting("cloudOn", "");
+        throw new CloudError("パソコン版とのつながりが切れました。もう一度、合言葉でつないでください。", e.status, "session_expired");
+      }
       throw e;
     }
   }
