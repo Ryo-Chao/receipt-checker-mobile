@@ -5,7 +5,7 @@ import { DEFAULT_MODEL, HOSTED, hosted, looksEmpty, normalize, readReceipt, sugg
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.7.2";
+const VERSION = "0.7.3";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -419,6 +419,9 @@ function renderUsage() {
   const el = $("#usageLine"); if (!el) return;
   const own = !!db.getSetting("apiKey"), left = db.getSetting("trialLeft", "");
   $$(".ownkey").forEach((c) => { c.hidden = !own; });
+  // 自分のキーの欄は開発者向け。ふつうの利用者には出さない（すでにキーを入れている端末か、アドレスに ?dev=1 を付けたときだけ）
+  if (new URLSearchParams(location.search).get("dev") === "1") db.setSetting("dev", "1");
+  const dk = $("#devKey"); if (dk) dk.hidden = !(own || db.getSetting("dev", "") === "1");
   el.hidden = own;
   el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます" : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
   el.classList.toggle("out", left !== "" && Number(left) <= 0);

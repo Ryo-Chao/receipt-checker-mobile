@@ -124,8 +124,8 @@
         <div class="muted" id="dataInfo"></div>
         <button class="btn danger block" id="clearData">すべてのデータを削除</button>
       </div>
-      <details class="card fold">
-        <summary>自分の Claude APIキーを使う（任意）</summary>
+      <details class="card fold" id="devKey" hidden>
+        <summary>開発者向け：自分の Claude APIキーを使う</summary>
         <div class="muted">体験版は、キーなしで決まった枚数まで読み取れます。自分のキーを入れると、枚数の制限がなくなり、読み取りに使うモデルと二次読取を選べるようになります。</div>
         <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
         <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
