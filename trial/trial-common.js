@@ -29,8 +29,8 @@ export function rowsOf(r) {
     value: `${yen(t.taxable_amount)}（税 ${yen(t.tax_amount)}）`,
   }));
   rows.push({ id: "total", label: "合計", value: yen(r.total) });
-  sec("ほか");
-  rows.push({ id: MISSING, label: "読み落としがある", value: "写真にあるのに、上にない項目" });
+  sec("抜けているもの");
+  rows.push({ id: MISSING, label: "写真にあるのに、上に出ていない行がある", value: "例：消費税・値引・品目" });
   return rows;
 }
 

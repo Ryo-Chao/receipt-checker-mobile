@@ -27,11 +27,13 @@ $("calc").addEventListener("click", async () => {
   const data = await (await fetch("stimuli.json", { cache: "no-store" })).json();
   const byId = Object.fromEntries(data.items.map((s) => [s.id, s]));
   const flagged = {};  // 刺激ごとに、検算で要確認になる行
+  const failedRec = {};  // 刺激ごとに、検算が1つでも合わないか
   for (const s of data.items) {
     const c = checksOf(s.receipt, s.today || data.today);
     flagged[s.id] = new Set(Object.keys(c.status));
     // 読み落としは行がないので、そのレシートで検算が1つでも合わなければ「要確認になる誤り」とする
     if (c.failed.length) flagged[s.id].add(MISSING);
+    failedRec[s.id] = c.failed.length > 0;
   }
   const people = [];
   // 貼られた文字の中から、結果コード（eyJ… で始まる文字列）をすべて拾う（LINE の文面でも、表から書き出した CSV でもよい）
@@ -54,6 +56,7 @@ $("calc").addEventListener("click", async () => {
     for (const [id, marks, ms] of p.a) {
       const s = byId[id]; if (!s) continue;
       const E = new Set(s.errors || []), M = new Set(marks);
+      for (const t of [g, gx, me]) addReceipt(t, s, marks, failedRec[id]);
       for (const t of [gx, me]) {
         for (const x of E) { t.err += 1; t.hit += M.has(x) ? 1 : 0; if (flagged[id].has(x)) { t.errF += 1; t.hitF += M.has(x) ? 1 : 0; } else { t.errU += 1; t.hitU += M.has(x) ? 1 : 0; } }
         t.fa += [...M].filter((x) => !E.has(x)).length; t.items += 1; t.ms += ms;
@@ -71,39 +74,46 @@ $("calc").addEventListener("click", async () => {
       // 正しいのに要確認になった行（誤報の行）を、間違いとしたか
       for (const x of flagged[id]) { if (x === MISSING || E.has(x)) continue; g.faRows += 1; g.faHit += M.has(x) ? 1 : 0; }
       const ps = perStim[id] ||= { a: [0, 0], b: [0, 0] };
-      ps[p.g][0] += hit.length; ps[p.g][1] += E.size;
+      ps[p.g][0] += marks.length > 0 ? 1 : 0; ps[p.g][1] += 1;
     }
   }
   let html = `<div class="card"><h3>群ごとの結果（${people.length}人）</h3><table class="res">
     <tr><th></th><th>a：要確認あり</th><th>b：要確認なし</th></tr>
     <tr><td>人数</td><td>${G.a.n}</td><td>${G.b.n}</td></tr>
-    <tr><td>AIの誤りに気づいた割合</td><td>${pct(G.a.hit, G.a.err)}</td><td>${pct(G.b.hit, G.b.err)}</td></tr>
+    <tr><th colspan="3" style="text-align:left">主な数字（レシート1枚ごと：どこか1か所でも間違いとしたか）</th></tr>
+    <tr><td>誤りのあるレシートに気づいた割合</td><td>${pct(G.a.rEh, G.a.rE)}</td><td>${pct(G.b.rEh, G.b.rE)}</td></tr>
+    <tr><td>　うち検算で要確認になるレシート</td><td>${pct(G.a.rEFh, G.a.rEF)}</td><td>${pct(G.b.rEFh, G.b.rEF)}</td></tr>
+    <tr><td>　うち検算では見つからないレシート</td><td>${pct(G.a.rEUh, G.a.rEU)}</td><td>${pct(G.b.rEUh, G.b.rEU)}</td></tr>
+    <tr><td>正しいレシートを、まちがって疑った割合</td><td>${pct(G.a.rOKm, G.a.rOK)}</td><td>${pct(G.b.rOKm, G.b.rOK)}</td></tr>
+    <tr><td>　うち検算の誤報（正しいのに要確認）のレシート</td><td>${pct(G.a.rFAm, G.a.rFA)}</td><td>${pct(G.b.rFAm, G.b.rFA)}</td></tr>
+    <tr><th colspan="3" style="text-align:left">補助の数字（行まで当てたか）</th></tr>
+    <tr><td>AIの誤りの行を当てた割合</td><td>${pct(G.a.hit, G.a.err)}</td><td>${pct(G.b.hit, G.b.err)}</td></tr>
     <tr><td>　うち検算で要確認になる誤り</td><td>${pct(G.a.hitF, G.a.errF)}</td><td>${pct(G.b.hitF, G.b.errF)}</td></tr>
     <tr><td>　うち検算では見つからない誤り</td><td>${pct(G.a.hitU, G.a.errU)}</td><td>${pct(G.b.hitU, G.b.errU)}</td></tr>
     <tr><td>正しい行を間違いとした数（1枚あたり）</td><td>${G.a.items ? (G.a.fa / G.a.items).toFixed(2) : "—"}</td><td>${G.b.items ? (G.b.fa / G.b.items).toFixed(2) : "—"}</td></tr>
     <tr><td>　うち検算の誤報の行（正しいのに要確認）を間違いとした割合</td><td>${pct(G.a.faHit, G.a.faRows)}</td><td>${pct(G.b.faHit, G.b.faRows)}</td></tr>
     <tr><td>1枚あたりの時間</td><td>${G.a.items ? (G.a.ms / G.a.items / 1000).toFixed(1) + "秒" : "—"}</td><td>${G.b.items ? (G.b.ms / G.b.items / 1000).toFixed(1) + "秒" : "—"}</td></tr>
   </table></div>`;
-  html += `<div class="card"><h3>レシートごと（AIの誤りに気づいた割合）</h3><table class="res"><tr><th>レシート</th><th>誤り</th><th>a</th><th>b</th></tr>`;
+  html += `<div class="card"><h3>レシートごと（どこか1か所でも間違いとした人の割合）</h3><table class="res"><tr><th>レシート</th><th>種類</th><th>a</th><th>b</th></tr>`;
   for (const s of data.items) {
-    if (!(s.errors || []).length) continue;
     const ps = perStim[s.id] || { a: [0, 0], b: [0, 0] };
-    html += `<tr><td>${s.id} ${s.label || ""}</td><td>${s.errors.length}</td><td>${pct(...ps.a)}</td><td>${pct(...ps.b)}</td></tr>`;
+    const kind = (s.errors || []).length ? (failedRec[s.id] ? "誤り（要確認になる）" : "誤り（検算で見つからない）") : (failedRec[s.id] ? "正しい（検算の誤報）" : "正しい");
+    html += `<tr><td>${s.id} ${s.label || ""}</td><td>${kind}</td><td>${pct(...ps.a)}</td><td>${pct(...ps.b)}</td></tr>`;
   }
   html += "</table></div>";
   const XN = { none: "経験なし", study: "勉強した", work: "仕事で", "?": "不明" };
-  html += `<div class="card"><h3>簿記・経理の経験ごと（AIの誤りに気づいた割合）</h3><table class="res"><tr><th>経験</th><th>a：要確認あり</th><th>b：要確認なし</th></tr>`;
+  html += `<div class="card"><h3>簿記・経理の経験ごと（誤りのあるレシートに気づいた割合）</h3><table class="res"><tr><th>経験</th><th>a：要確認あり</th><th>b：要確認なし</th></tr>`;
   for (const x of ["none", "study", "work", "?"]) {
     const A = GX[x + "/a"], B = GX[x + "/b"];
     if (!A && !B) continue;
-    const cell = (t) => (t ? `${pct(t.hit, t.err)}（${t.n}人）` : "—");
+    const cell = (t) => (t ? `${pct(t.rEh, t.rE)}（${t.n}人）` : "—");
     html += `<tr><td>${XN[x]}</td><td>${cell(A)}</td><td>${cell(B)}</td></tr>`;
   }
   html += `</table><button class="btn block" id="csv">1人ずつの結果を CSV で保存</button></div>`;
   $("out").innerHTML = html;
   $("csv").onclick = () => {
-    const head = ["群", "経験", "ニックネーム", "日付", "誤りの数", "気づいた数", "要確認になる誤り", "うち気づいた", "検算で見つからない誤り", "うち気づいた", "正しい行を間違いとした数", "誤報の行", "うち間違いとした", "合計時間(秒)"];
-    const rows = persons.map((q) => [q.g, q.x, q.n, q.d, q.err, q.hit, q.errF, q.hitF, q.errU, q.hitU, q.fa, q.faRows, q.faHit, (q.ms / 1000).toFixed(1)]);
+    const head = ["群", "経験", "ニックネーム", "日付", "誤りのあるレシート", "うち気づいた", "うち要確認になるレシート", "うち気づいた", "検算で見つからないレシート", "うち気づいた", "正しいレシート", "うち疑った", "検算の誤報のレシート", "うち疑った", "誤りの数", "気づいた数", "要確認になる誤り", "うち気づいた", "検算で見つからない誤り", "うち気づいた", "正しい行を間違いとした数", "誤報の行", "うち間違いとした", "合計時間(秒)"];
+    const rows = persons.map((q) => [q.g, q.x, q.n, q.d, q.rE, q.rEh, q.rEF, q.rEFh, q.rEU, q.rEUh, q.rOK, q.rOKm, q.rFA, q.rFAm, q.err, q.hit, q.errF, q.hitF, q.errU, q.hitU, q.fa, q.faRows, q.faHit, (q.ms / 1000).toFixed(1)]);
     const esc = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
     const text = "\ufeff" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";
     const a = document.createElement("a");
@@ -111,7 +121,20 @@ $("calc").addEventListener("click", async () => {
     document.body.appendChild(a); a.click(); a.remove();
   };
 });
-function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, faRows: 0, faHit: 0, items: 0, ms: 0 }; }
+function newAgg() { return { n: 0, err: 0, hit: 0, errF: 0, hitF: 0, errU: 0, hitU: 0, fa: 0, faRows: 0, faHit: 0, items: 0, ms: 0,
+  rE: 0, rEh: 0, rEF: 0, rEFh: 0, rEU: 0, rEUh: 0, rOK: 0, rOKm: 0, rFA: 0, rFAm: 0 }; }
+// 主な数え方（2026-12-14 に決めた）：レシート1枚ごとに、「どこか1か所でも間違いとした」かどうかで数える。
+// 誤りのあるレシート＝気づいた／正しいレシート＝まちがって疑った。行まで当てたかどうかは、補助の数字として残す
+function addReceipt(t, s, marks, failed) {
+  const any = marks.length > 0;
+  if ((s.errors || []).length) {
+    t.rE += 1; t.rEh += any ? 1 : 0;
+    if (failed) { t.rEF += 1; t.rEFh += any ? 1 : 0; } else { t.rEU += 1; t.rEUh += any ? 1 : 0; }
+  } else {
+    t.rOK += 1; t.rOKm += any ? 1 : 0;
+    if (failed) { t.rFA += 1; t.rFAm += any ? 1 : 0; }      // 検算の誤報（正しいのに要確認になる）レシート
+  }
+}
 </script>
 </body>
 </html>
