@@ -10,7 +10,7 @@ import * as cloud from "./cloud.js";
 const FULL = globalThis.RC_EDITION === "full";
 const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
 
-const VERSION = "0.8.1";
+const VERSION = "0.8.2";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -131,6 +131,12 @@ async function handleFiles(fileList) {
         usage: res.usage, image: blob, receipt_ai: res.receipt, receipt: clone(res.receipt), gold: false,
         gold_receipt: null, credit_account: null, accounts_ai: null, second,
       };
+      // 勘定科目も続けて提案しておく（何枚もまとめて読んだとき、1枚ずつ開かなくても先に進めるように）。AIの読み取り結果（receipt_ai）は変えない
+      if ((rec.receipt.items || []).length) {
+        loading(`勘定科目を提案中…${n}`, "");
+        const sug = await suggestFor(rec.receipt);
+        rec.accounts_ai = { ...sug.res, source: sug.source };
+      }
       await db.putRecord(rec);
       syncSoon();
       last = rec; done++;
@@ -375,29 +381,33 @@ function renderJournal() {
 }
 
 // ---------------------------------------------------------------- 勘定科目の提案
-async function suggest() {
-  const target = current;
-  const btn = $("#suggestBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "提案中…"; }
+// 提案を取り、品目に入れる。AIが使えなければ、かんたんなルールで推定する
+async function suggestFor(receipt) {
   const key = ownKey() || HOSTED;
   let res = null, source = "ai", err = null;
-  if (key) {
-    try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL)); }
-    catch (e) { err = e.message; }
-  }
+  try { res = await suggestAccounts(receipt, DEFAULT_ACCOUNTS, key, key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL)); }
+  catch (e) { err = e.message; }
   if (!res) {
     source = "rule";
-    res = { items: (target.receipt.items || []).map((it, i) => {
-      const [account, reason] = ruleAccount(String(it.name || ""), target.receipt.store_name || "");
+    res = { items: (receipt.items || []).map((it, i) => {
+      const [account, reason] = ruleAccount(String(it.name || ""), receipt.store_name || "");
       return { index: i, account, reason, confidence: "low", alternatives: [] };
     }) };
   }
   for (const s of res.items) {
-    const it = target.receipt.items[s.index];
+    const it = (receipt.items || [])[s.index];
     if (!it) continue;
     Object.assign(it, { account: s.account, account_ai: s.account, account_reason: s.reason, account_conf: s.confidence,
       account_alts: s.alternatives, account_src: source });
   }
+  return { res, source, err };
+}
+
+async function suggest() {
+  const target = current;
+  const btn = $("#suggestBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "提案中…"; }
+  const { res, source, err } = await suggestFor(target.receipt);
   if (err) toast("AIの提案に失敗したので、かんたんなルールで推定しました：" + err, true, 7000);
   if (!target.demo) {
     const rec = await db.getRecord(target.id);
