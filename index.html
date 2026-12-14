@@ -21,7 +21,7 @@
   <section id="home" class="view">
     <header class="bar">
       <div>
-        <h1>領収書検算</h1>
+        <h1>領収書検算<span class="ed" id="edTag"></span></h1>
         <div class="sub">AIの読み取りを、計算で確かめる</div>
       </div>
       <button class="icon-btn" id="openSettings" aria-label="設定">
@@ -124,9 +124,9 @@
         <div class="muted" id="dataInfo"></div>
         <button class="btn danger block" id="clearData">すべてのデータを削除</button>
       </div>
-      <details class="card fold" id="devKey" hidden>
-        <summary>開発者向け：自分の Claude APIキーを使う</summary>
-        <div class="muted">体験版は、キーなしで決まった枚数まで読み取れます。自分のキーを入れると、枚数の制限がなくなり、読み取りに使うモデルと二次読取を選べるようになります。</div>
+      <details class="card fold ownkey" id="devKey" hidden>
+        <summary>Claude の APIキー</summary>
+        <div class="muted">自分のキーを入れると、枚数の制限なしで読み取れます。入れない間は、体験版と同じ枚数まで読み取れます。</div>
         <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
         <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
         <div class="row2">
@@ -156,6 +156,7 @@
 <div id="viewer" class="viewer" hidden><img alt="領収書の写真"><div class="viewer-hint">タップで拡大・もう一度で閉じる</div></div>
 <div id="toast" class="toast" hidden></div>
 
+<script>window.RC_EDITION = "trial";</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

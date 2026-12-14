@@ -5,7 +5,12 @@ import { DEFAULT_MODEL, HOSTED, hosted, looksEmpty, normalize, readReceipt, sugg
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.7.3";
+// 版：full＝展示用（自分の APIキー・モデルの選択・二次読取が使える）／trial＝体験版（キーなし・決まった枚数まで）
+// index.html が体験版、full.html が展示用。体験版では、端末にキーが保存されていても使わない
+const FULL = globalThis.RC_EDITION === "full";
+const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
+
+const VERSION = "0.8.0";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -99,7 +104,7 @@ function newId() {
 async function handleFiles(fileList) {
   const files = [...fileList].filter((f) => (f.type || "").startsWith("image/") || /\.(heic|heif|jpe?g|png)$/i.test(f.name));
   if (!files.length) return;
-  const key = db.getSetting("apiKey") || HOSTED;          // 自分のキーがなければ、体験版（サーバーの中継）
+  const key = ownKey() || HOSTED;                         // 自分のキーがなければ、体験版（サーバーの中継）
   // 体験版（自分のキーなし）は、評価に使った標準のモデルで1回だけ読む。モデルと二次読取を選べるのは、自分のキーのときだけ
   const model = key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL);
   const secondModel = key === HOSTED ? "" : db.getSetting("secondModel", "");
@@ -374,7 +379,7 @@ async function suggest() {
   const target = current;
   const btn = $("#suggestBtn");
   if (btn) { btn.disabled = true; btn.textContent = "提案中…"; }
-  const key = db.getSetting("apiKey") || HOSTED;
+  const key = ownKey() || HOSTED;
   let res = null, source = "ai", err = null;
   if (key) {
     try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL)); }
@@ -417,17 +422,15 @@ hosted.token = () => cloud.token();
 hosted.onRemaining = (n) => { db.setSetting("trialLeft", String(n)); renderUsage(); };
 function renderUsage() {
   const el = $("#usageLine"); if (!el) return;
-  const own = !!db.getSetting("apiKey"), left = db.getSetting("trialLeft", "");
-  $$(".ownkey").forEach((c) => { c.hidden = !own; });
-  // 自分のキーの欄は開発者向け。ふつうの利用者には出さない（すでにキーを入れている端末か、アドレスに ?dev=1 を付けたときだけ）
-  if (new URLSearchParams(location.search).get("dev") === "1") db.setSetting("dev", "1");
-  const dk = $("#devKey"); if (dk) dk.hidden = !(own || db.getSetting("dev", "") === "1");
+  const own = !!ownKey(), left = db.getSetting("trialLeft", "");
+  $$(".ownkey").forEach((c) => { c.hidden = !FULL; });        // キー・モデル・二次読取の欄は、展示用の版にだけ出す
+  const tag = $("#edTag"); if (tag) tag.textContent = FULL ? "展示用" : "体験版";
   el.hidden = own;
   el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます" : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
   el.classList.toggle("out", left !== "" && Number(left) <= 0);
 }
 async function refreshUsage() {
-  if (db.getSetting("apiKey")) return renderUsage();
+  if (ownKey()) return renderUsage();
   try { const u = await cloud.usage(); if (u && typeof u.remaining === "number") db.setSetting("trialLeft", String(u.remaining)); } catch { /* つながらないときは前の数字のまま */ }
   renderUsage();
 }
