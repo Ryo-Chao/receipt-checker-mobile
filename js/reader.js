@@ -24,6 +24,9 @@ const HINTS = {
 
 // 体験版：自分のキーがないときは、サーバーの中継を使う（キーはサーバーにあり、回数に上限がある）。
 // apiKey に HOSTED を渡すと中継を使う。場所と身元は app.js が入れる
+// 領収書ではない写真を読んだときの形：合計・店名・日付がなく、金額のある品目もない
+export const looksEmpty = (r) => !r || ((r.total === null || r.total === undefined) && !r.store_name && !r.date
+  && !(r.items || []).some((it) => it.amount !== null && it.amount !== undefined));
 export const HOSTED = "hosted";
 export const hosted = { url: null, key: null, token: null, onRemaining: null };
 const HOSTED_TYPES = ["quota_device", "quota_day", "setup", "auth", "bad_request", "too_large"];

@@ -1,11 +1,11 @@
 // 領収書検算ツール（スマホ版）
 import { runChecks, todayISO } from "./checks.js";
 import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv } from "./journal.js";
-import { DEFAULT_MODEL, HOSTED, hosted, normalize, readReceipt, suggestAccounts } from "./reader.js";
+import { DEFAULT_MODEL, HOSTED, hosted, looksEmpty, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -115,6 +115,11 @@ async function handleFiles(fileList) {
                                                                        (e) => ({ model: secondModel, error: e.message || String(e) })) : null;
       const res = await readReceipt(b64, key, model);
       const second = p2 ? await p2 : null;
+      if (looksEmpty(res.receipt)) {                  // 領収書ではない写真：記録を作らない
+        refreshUsage();
+        throw new Error("領収書・レシートではないようです。金額・店名・日付が見つかりませんでした。領収書の全体が写るように撮り直してください。"
+          + (key === HOSTED ? "（体験版の1回分として数えられます）" : ""));
+      }
       const rec = {
         id: newId(), created: new Date().toISOString(), source_name: f.name, model: res.model, seconds: res.seconds,
         usage: res.usage, image: blob, receipt_ai: res.receipt, receipt: clone(res.receipt), gold: false,
@@ -259,6 +264,7 @@ function bindDetail() {
   };
   const cb = $("#confirmBtn");
   if (cb) cb.onclick = async () => {
+    if (current.receipt.total === null || current.receipt.total === undefined || current.receipt.total === "") { toast("合計が空欄です。金額を入れてから確定してください。", true, 5000); return; }
     const rec = await db.getRecord(current.id);
     Object.assign(rec, { receipt: clone(current.receipt), gold: true, gold_receipt: clone(current.receipt),
       credit_account: current.credit_account || null, confirmed: new Date().toISOString() });
