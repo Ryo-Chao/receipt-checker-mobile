@@ -102,7 +102,7 @@
         </details>
         <p class="muted" style="margin-top:10px">つなぐと、領収書と写真がクラウド（国外・韓国ソウル）に保存されます。つながない間は、この端末の中だけに保存されます。体験版のため、ブラウザのデータを消すと、つながりは元に戻せません。</p>
       </div>
-      <div class="card">
+      <div class="card ownkey" hidden>
         <h3>読み取りに使うモデル</h3>
         <select id="modelSel">
           <option value="claude-sonnet-5-5">Claude Sonnet 5.5（標準）</option>
@@ -110,7 +110,7 @@
           <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
         </select>
       </div>
-      <div class="card">
+      <div class="card ownkey" hidden>
         <h3>二次読取</h3>
         <p class="muted">別のモデルでもう一度読み、読み取りが違うところを「要確認」にします。APIの料金が少し増えます。</p>
         <select id="secondSel">
@@ -126,7 +126,7 @@
       </div>
       <details class="card fold">
         <summary>自分の Claude APIキーを使う（任意）</summary>
-        <div class="muted">体験版は、キーなしで決まった枚数まで読み取れます。自分のキーを入れると、枚数の制限なしで使えます（Opus も選べます）。</div>
+        <div class="muted">体験版は、キーなしで決まった枚数まで読み取れます。自分のキーを入れると、枚数の制限がなくなり、読み取りに使うモデルと二次読取を選べるようになります。</div>
         <div class="muted">sk-ant- で始まる文字列。この端末の中にだけ保存され、Anthropic（Claude）以外には送られません。</div>
         <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
         <div class="row2">

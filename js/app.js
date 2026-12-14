@@ -5,7 +5,7 @@ import { DEFAULT_MODEL, HOSTED, hosted, looksEmpty, normalize, readReceipt, sugg
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
 
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -100,8 +100,9 @@ async function handleFiles(fileList) {
   const files = [...fileList].filter((f) => (f.type || "").startsWith("image/") || /\.(heic|heif|jpe?g|png)$/i.test(f.name));
   if (!files.length) return;
   const key = db.getSetting("apiKey") || HOSTED;          // 自分のキーがなければ、体験版（サーバーの中継）
-  const model = db.getSetting("model", DEFAULT_MODEL);
-  const secondModel = db.getSetting("secondModel", "");
+  // 体験版（自分のキーなし）は、評価に使った標準のモデルで1回だけ読む。モデルと二次読取を選べるのは、自分のキーのときだけ
+  const model = key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL);
+  const secondModel = key === HOSTED ? "" : db.getSetting("secondModel", "");
   let last = null, done = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
@@ -376,7 +377,7 @@ async function suggest() {
   const key = db.getSetting("apiKey") || HOSTED;
   let res = null, source = "ai", err = null;
   if (key) {
-    try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, db.getSetting("model", DEFAULT_MODEL)); }
+    try { res = await suggestAccounts(target.receipt, DEFAULT_ACCOUNTS, key, key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL)); }
     catch (e) { err = e.message; }
   }
   if (!res) {
@@ -417,6 +418,7 @@ hosted.onRemaining = (n) => { db.setSetting("trialLeft", String(n)); renderUsage
 function renderUsage() {
   const el = $("#usageLine"); if (!el) return;
   const own = !!db.getSetting("apiKey"), left = db.getSetting("trialLeft", "");
+  $$(".ownkey").forEach((c) => { c.hidden = !own; });
   el.hidden = own;
   el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます" : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
   el.classList.toggle("out", left !== "" && Number(left) <= 0);
