@@ -59,7 +59,14 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 結果 */
 .photo { width: 100%; max-height: 240px; object-fit: cover; object-position: top; border-radius: 12px; display: block; background: #ddd; }
-.photo-cap { font-size: 12px; color: var(--sub); margin: 4px 2px 12px; }
+.photo-cap { font-size: 12px; color: var(--sub); margin: 4px 2px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* 確認の画面：写真を画面の上に固定し、下の数字だけを動かす（写真の中は上下に動かせる） */
+.photo-pin { position: sticky; top: var(--bar-h, 56px); z-index: 4; background: var(--bg); margin: -14px -14px 6px; padding: 8px 14px 0; box-shadow: 0 8px 10px -10px rgba(0,0,0,.35); }
+.photo-pin .photo-scroll { height: 36vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; background: #ddd; }
+.photo-pin.small .photo-scroll { height: 18vh; }
+.photo-pin .photo-scroll img { width: 100%; display: block; }
+.photo-pin .photo-cap { margin: 4px 0 6px; }
+.photo-pin .link { font-size: 12px; padding: 2px 6px; white-space: nowrap; flex: none; }
 .summary { border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-weight: 700; }
 .summary.bad { background: var(--red-bg); color: var(--red); }
 .summary.good { background: var(--green-bg); color: var(--green); }

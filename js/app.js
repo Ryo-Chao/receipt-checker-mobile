@@ -195,9 +195,14 @@ function renderDetail() {
   const r = current.receipt;
   $("#detailTitle").textContent = current.demo ? current.title || "デモ" : r.store_name || "読み取り結果";
   const items = r.items || [];
+  bindDetail.keep = $("#photoScroll") && bindDetail.lastId === current.id ? $("#photoScroll").scrollTop : 0;   // 描き直しても、写真の見ていた位置を保つ
+  bindDetail.lastId = current.id;
   $("#detailBody").innerHTML = `
-    ${current.image_url ? `<img class="photo" id="photo" src="${esc(current.image_url)}" alt="領収書の写真">
-      <div class="photo-cap">写真をタップすると大きく見られます${current.model ? `｜${esc(current.model)}（${current.seconds}秒）` : ""}${current.second ? (current.second.receipt ? `｜二次読取 ${esc(current.second.model)}` : "｜二次読取は失敗") : ""}${current.demo ? "｜架空のデモデータ" : ""}</div>` : ""}
+    ${current.image_url ? `<div class="photo-pin ${db.getSetting("photoSmall", "") === "1" ? "small" : ""}" id="photoPin">
+      <div class="photo-scroll" id="photoScroll"><img id="photo" src="${esc(current.image_url)}" alt="領収書の写真"></div>
+      <div class="photo-cap"><span>写真は上下に動かせます・タップで全画面${current.demo ? "（デモ）" : ""}</span>
+        <button class="link" id="photoSize">${db.getSetting("photoSmall", "") === "1" ? "大きく" : "小さく"}</button></div>
+    </div>` : ""}
     <div id="summary"></div>
     <div id="findings"></div>
     <div class="legend"><span class="r">写真と見比べて</span><span class="a">合わない式にも出てくる</span><span class="g">検算で確認できた</span></div>
@@ -254,6 +259,14 @@ function bindDetail() {
   const body = $("#detailBody");
   const photo = $("#photo");
   if (photo) photo.onclick = () => openViewer(current.image_url);
+  if ($("#photoScroll")) $("#photoScroll").scrollTop = bindDetail.keep || 0;
+  const bar = $("#detail .bar");
+  if (bar && bar.offsetHeight) document.documentElement.style.setProperty("--bar-h", bar.offsetHeight + "px");
+  if ($("#photoSize")) $("#photoSize").onclick = () => {
+    const small = !$("#photoPin").classList.contains("small");
+    $("#photoPin").classList.toggle("small", small); db.setSetting("photoSmall", small ? "1" : "");
+    $("#photoSize").textContent = small ? "大きく" : "小さく";
+  };
   $$("[data-path]", body).forEach((inp) => {
     const ev = inp.type === "checkbox" || inp.tagName === "SELECT" ? "change" : "input";
     inp.addEventListener(ev, () => { setPath(current.receipt, inp.dataset.path, readInput(inp)); edited(); });
@@ -532,7 +545,7 @@ async function prepareExport() {
   };
   $("#exportCsv").textContent = `確定した仕訳を CSV で書き出す（${gold.length}件）`;
   const hb = $("#homeCsv");
-  if (hb) { hb.textContent = gold.length ? `確定した ${gold.length}件を CSV で書き出す` : "CSV で書き出す（確定した領収書がまだありません）"; hb.disabled = !gold.length; }
+  if (hb) { hb.textContent = gold.length ? `確定した ${gold.length}件を CSV で書き出す` : "CSV で書き出す（確定 0件）"; hb.disabled = !gold.length; }
   return recs;
 }
 
