@@ -83,8 +83,11 @@ async function renderHome() {
     if (picking) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); return renderHome(); }
     openRecord(await db.getRecord(b.dataset.id));
   }));
-  const nOpen = homeRows.filter((x) => !x.gold).length;
+  const nOpen = homeRows.filter((x) => !x.gold).length, nTodo = homeRows.filter((x) => !x.gold && needsLook(x)).length;
   $("#histCount").textContent = `${recs.length}件・未確定 ${nOpen}件`;
+  const rb = $("#reviewBtn");
+  rb.hidden = !nOpen || picking;
+  rb.textContent = nTodo ? `要確認の ${nTodo}件を確認する` : `検算が合っている ${nOpen}件をまとめて確定`;
   renderPickBar();
 }
 
@@ -166,10 +169,31 @@ async function nextOpenId(afterId) {
     if (rest.length) return rest[0];
     reviewQueue = []; return null;
   }
-  const rows = recs.map((r) => ({ id: r.id, gold: !!r.gold, ...recState(r) })).filter(histMatch);
+  // 人が見るのは「要確認」（合わない・注意・科目が空いている）ものだけ。合っているものは、最後にまとめて確定する
+  const rows = recs.map((r) => ({ id: r.id, gold: !!r.gold, ...recState(r) }));
   const i = rows.findIndex((r) => r.id === afterId);
-  const next = rows.slice(i + 1).concat(rows.slice(0, Math.max(i, 0))).find((r) => !r.gold && r.id !== afterId);
+  const next = rows.slice(i + 1).concat(rows.slice(0, Math.max(i, 0))).find((r) => !r.gold && r.id !== afterId && needsLook(r));
   return next ? next.id : null;
+}
+const needsLook = (h) => !!(h.nFail || h.nWarn || h.noAcc);
+// 要確認がもうないとき：検算が合っている未確定のものを、まとめて確定するか聞く
+async function offerConfirmRest() {
+  const recs = await db.listRecords();
+  const ok = recs.filter((r) => !r.gold && !needsLook(recState(r)) && r.receipt.total != null && r.receipt.total !== "");
+  if (!ok.length) { toast("確定しました。未確定の領収書はもうありません", false, 4000); return; }
+  if (!confirm(`要確認の領収書はもうありません。\n検算が合っている残りの ${ok.length}件を、まとめて確定しますか？`)) { toast(`確定しました（検算が合っている ${ok.length}件は未確定のまま）`, false, 4000); return; }
+  for (const r of ok) { Object.assign(r, { gold: true, gold_receipt: clone(r.receipt), confirmed: new Date().toISOString() }); await db.putRecord(r); }
+  syncSoon();
+  toast(`${ok.length}件をまとめて確定しました`, false, 4000);
+}
+// 要確認のものから順に1枚ずつ開く
+async function reviewTodo() {
+  const recs = await db.listRecords();
+  const todo = recs.filter((r) => !r.gold && needsLook(recState(r))).map((r) => r.id);
+  if (!todo.length) return offerConfirmRest().then(renderHome);
+  reviewQueue = [];
+  toast(`要確認の ${todo.length}件を1枚ずつ開きます。直したら「確定して次へ」`, false, 5000);
+  openRecord(await db.getRecord(todo[0]));
 }
 
 // ---------------------------------------------------------------- 写真 → JPEG
@@ -412,8 +436,8 @@ function bindDetail() {
     syncSoon();
     current.gold = true;
     const nid = await nextOpenId(current.id);
-    if (nid) { toast("確定しました。次の領収書を開きます"); openRecord(await db.getRecord(nid), false); }
-    else { toast("確定しました。未確定の領収書はもうありません", false, 4000); goHome(); }
+    if (nid) { toast("確定しました。次の要確認の領収書を開きます"); openRecord(await db.getRecord(nid), false); }
+    else { await offerConfirmRest(); goHome(); }
   };
 }
 
@@ -698,6 +722,7 @@ function init() {
   $("#openSettings").onclick = openSettings;
   $("#hideTip").onclick = () => { db.setSetting("hideTip", "1"); $("#installTip").hidden = true; };
   $("#backBtn").onclick = () => { reviewQueue = []; goHome(); };
+  $("#reviewBtn").onclick = reviewTodo;
   $("#pickToggle").onclick = () => { picking = !picking; if (!picking) picked.clear(); renderHome(); };
   $$("#histFilter button").forEach((b) => (b.onclick = () => { histFilter = b.dataset.f; renderHome(); }));
   $("#pickAll").onclick = () => { const shown = homeRows.filter(histMatch); const all = shown.every((h) => picked.has(h.id)); shown.forEach((h) => (all ? picked.delete(h.id) : picked.add(h.id))); renderHome(); };
