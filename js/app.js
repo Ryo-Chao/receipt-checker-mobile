@@ -110,6 +110,8 @@ async function handleFiles(fileList) {
   const model = key === HOSTED ? DEFAULT_MODEL : db.getSetting("model", DEFAULT_MODEL);
   const secondModel = key === HOSTED ? "" : db.getSetting("secondModel", "");
   let last = null, done = 0;
+  const rejected = [], errors = [];                       // 領収書ではない写真・読めなかった写真（最後にまとめて赤く見せる）
+  $("#homeError").innerHTML = "";
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     const n = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
@@ -122,10 +124,10 @@ async function handleFiles(fileList) {
                                                                        (e) => ({ model: secondModel, error: e.message || String(e) })) : null;
       const res = await readReceipt(b64, key, model);
       const second = p2 ? await p2 : null;
-      if (looksEmpty(res.receipt)) {                  // 領収書ではない写真：記録を作らない
+      if (looksEmpty(res.receipt)) {                  // 領収書ではない写真：記録を作らず、写真を赤く囲んで知らせる
         refreshUsage();
-        throw new Error("領収書・レシートではないようです。金額・店名・日付が見つかりませんでした。領収書の全体が写るように撮り直してください。"
-          + (key === HOSTED ? "（体験版の1回分として数えられます）" : ""));
+        rejected.push({ name: f.name, url: URL.createObjectURL(blob) });
+        continue;
       }
       const rec = {
         id: newId(), created: new Date().toISOString(), source_name: f.name, model: res.model, seconds: res.seconds,
@@ -143,13 +145,28 @@ async function handleFiles(fileList) {
       last = rec; done++;
       refreshUsage();
     } catch (e) {
-      hideLoading();
-      showHomeError(`「${f.name}」を読み取れませんでした`, e.message);
+      errors.push({ name: f.name, msg: e.message || String(e) });
     }
   }
   hideLoading();
+  if (rejected.length || errors.length) showBadPhotos(rejected, errors, key === HOSTED);
   if (files.length === 1 && last) await openRecord(last);
-  else { if (done) toast(`${done}件読み取りました`); renderHome(); }
+  else {
+    if (done) toast(`${done}件読み取りました` + (rejected.length ? `（領収書ではない写真が ${rejected.length}枚）` : ""), !!rejected.length);
+    renderHome();
+  }
+}
+
+// 領収書ではない写真は、写真そのものを赤く囲んで見せる（まちがえて選んだ写真に気づけるように）
+function showBadPhotos(rejected, errors, hosted) {
+  $("#homeError").innerHTML = `<div class="err-card">
+    ${rejected.length ? `<b>領収書・レシートではない写真が ${rejected.length}枚ありました</b>
+      <div style="margin-top:4px">金額・店名・日付が見つからなかったので、記録していません。写真をまちがえていないか確かめて、領収書の全体が写るように撮り直してください。${hosted ? "（体験版の1回分として数えられます）" : ""}</div>
+      <div class="bad-photos">${rejected.map((r) => `<figure><img src="${r.url}" alt=""><figcaption>${esc(r.name)}</figcaption></figure>`).join("")}</div>` : ""}
+    ${errors.length ? `<b>読み取れなかった写真が ${errors.length}枚あります</b>
+      <ul style="margin:4px 0 0;padding-left:18px">${errors.map((e) => `<li>「${esc(e.name)}」：${esc(e.msg)}</li>`).join("")}</ul>` : ""}
+    <button class="link" id="errClose">閉じる</button></div>`;
+  $("#errClose").onclick = () => { rejected.forEach((r) => URL.revokeObjectURL(r.url)); $("#homeError").innerHTML = ""; };
 }
 
 // ---------------------------------------------------------------- 結果の表示

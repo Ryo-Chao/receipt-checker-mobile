@@ -129,7 +129,11 @@ select.low { border-color: var(--amber); background: var(--amber-bg); }
   padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
 .toast.err { background: var(--red); }
 .err-card { background: var(--red-bg); color: #7a1f1b; border: 1px solid #f2c4c1; border-radius: 12px; padding: 12px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
-.err-card b { color: var(--red); }
+.err-card b { color: var(--red); display: block; }
+.bad-photos { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0 2px; }
+.bad-photos figure { margin: 0; flex: none; width: 96px; }
+.bad-photos img { width: 96px; height: 120px; object-fit: cover; border: 4px solid var(--red); border-radius: 10px; display: block; }
+.bad-photos figcaption { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 .about p { margin: 6px 0; }
 
 /* クラウド同期 */
