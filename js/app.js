@@ -311,9 +311,12 @@ function openDemo(d) {
   suggest();
 }
 
-const TOP = [["store_name", "店名"], ["registration_number", "登録番号"], ["date", "日付"], ["weekday_printed", "曜日"],
-  ["time", "時刻"], ["payment_method", "支払方法"]];
-const MONEY = [["subtotal", "小計"], ["total", "合計"], ["paid", "お預り"], ["change", "お釣り"], ["item_count_printed", "点数"]];
+const TOP = [["store_name", "店名"], ["date", "日付"], ["registration_number", "登録番号"], ["payment_method", "支払方法"]];
+const TOP_MORE = [["weekday_printed", "曜日"], ["time", "時刻"]];
+const MONEY = [["subtotal", "小計"], ["total", "合計"]];
+const MONEY_MORE = [["paid", "お預り"], ["change", "お釣り"], ["item_count_printed", "点数"]];
+// あまり見ない欄は折りたたむ（検算で引っかかったときは、自動で開く）
+const more = (title, html) => `<details class="more"><summary>${title}</summary>${html}</details>`;
 
 function fieldRow(label, path, value, num = false) {
   return `<div class="field"><label>${label}</label><input ${num ? 'class="num" inputmode="numeric" data-num="1"' : ""}
@@ -346,18 +349,19 @@ function renderDetail() {
     <div class="legend"><span class="r">写真と見比べて</span><span class="a">合わない式にも出てくる</span><span class="g">検算で確認できた</span></div>
 
     <div class="sec"><div class="sec-h">基本情報</div><div class="card" style="padding:4px 12px">
-      ${TOP.map(([k, l]) => fieldRow(l, k, r[k])).join("")}</div></div>
+      ${TOP.map(([k, l]) => fieldRow(l, k, r[k])).join("")}
+      ${more("曜日・時刻", TOP_MORE.map(([k, l]) => fieldRow(l, k, r[k])).join(""))}</div></div>
 
     <div class="sec"><div class="sec-h">品目 <button class="link" id="addItem" style="padding:0">＋ 行を追加</button></div>
       ${items.map((it, i) => `<div class="item" data-row="items[${i}]">
         <div class="r1"><input data-path="items[${i}].name" value="${esc(it.name)}" aria-label="品目名">
+          <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].amount" value="${esc(it.amount)}" placeholder="金額" aria-label="金額">
           <button class="del" data-del="${i}" aria-label="この行を削除">×</button></div>
         <div class="r2">
           <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].quantity" value="${esc(it.quantity)}" placeholder="数量" aria-label="数量">
-          <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].amount" value="${esc(it.amount)}" placeholder="金額" aria-label="金額">
           <label class="mark"><input type="checkbox" data-path="items[${i}].reduced_rate_mark" ${it.reduced_rate_mark ? "checked" : ""}>※8%</label>
+          ${accountSelect(it, i)}
         </div>
-        <div class="r3">${accountSelect(it, i)}</div>
         ${it.account_reason ? `<div class="ai">${it.account_src === "rule" ? "推定" : "AI"}：${esc(it.account_ai)} — ${esc(it.account_reason)}${it.account_conf === "low" ? "（自信：低）" : ""}${(it.account_alts || []).length ? "／ほかの候補：" + it.account_alts.map(esc).join("、") : ""}${it.account && it.account !== it.account_ai ? `／人が「${esc(it.account)}」に変更` : ""}</div>` : ""}
       </div>`).join("") || `<div class="muted">品目が読み取れませんでした</div>`}
     </div>
@@ -367,9 +371,9 @@ function renderDetail() {
 
     <div class="sec"><div class="sec-h">金額</div><div class="card" style="padding:4px 12px">
       ${MONEY.map(([k, l]) => fieldRow(l, k, r[k], true)).join("")}
-      <div class="field"><label>内税/外税</label><select data-path="tax_mode">
+      ${more("お預り・お釣り・点数・内税/外税", MONEY_MORE.map(([k, l]) => fieldRow(l, k, r[k], true)).join("") + `<div class="field"><label>内税/外税</label><select data-path="tax_mode">
         ${[["inclusive", "内税（税込）"], ["exclusive", "外税（税抜＋税）"], ["unknown", "不明"]].map(([v, t]) =>
-          `<option value="${v}" ${r.tax_mode === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+          `<option value="${v}" ${r.tax_mode === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`)}
     </div></div>
 
     <div class="sec"><div class="sec-h">税率ごとの内訳</div><div class="card" style="padding:4px 12px">
@@ -500,6 +504,7 @@ function renderChecks() {
       const el = document.querySelector(`[data-path="${p}"]`) || document.querySelector(`[data-row="${p}"]`);
       if (!el) continue;
       const target = el.type === "checkbox" ? el.parentElement : el;
+      const fold = el.closest("details.more"); if (fold) fold.open = true;
       target.classList.remove("flash"); void target.offsetWidth; target.classList.add("flash");
       first = first || target;
     }
@@ -512,6 +517,7 @@ function renderChecks() {
     if (st) target.classList.add("st-" + st);
   });
   $$("#detailBody .item[data-row]").forEach((d) => d.classList.toggle("st-row-suspect", c.field_status[d.dataset.row] === "suspect"));
+  $$("#detailBody details.more").forEach((d) => { if (d.querySelector(".st-suspect, .st-doubt")) d.open = true; });   // 引っかかった欄は隠さない
 }
 
 function renderJournal() {

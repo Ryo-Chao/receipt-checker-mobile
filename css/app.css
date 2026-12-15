@@ -91,8 +91,9 @@ details.passed .row { font-family: ui-monospace, Menlo, monospace; font-size: 12
 .field label { font-size: 13px; color: var(--sub); }
 .item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; background: #fff; }
 .item.st-row-suspect { border-color: var(--red); background: var(--red-bg); }
-.item .r1 { display: grid; grid-template-columns: 1fr 34px; gap: 6px; }
-.item .r2 { display: grid; grid-template-columns: 64px 1fr 74px; gap: 6px; margin-top: 6px; align-items: center; }
+.item .r1 { display: grid; grid-template-columns: 1fr 96px 34px; gap: 6px; }
+.item .r2 { display: grid; grid-template-columns: 52px 66px 1fr; gap: 6px; margin-top: 6px; align-items: center; }
+.item .r2 select { min-width: 0; width: 100%; }
 .item .r3 { margin-top: 6px; }
 .item .ai { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.45; }
 .mark { display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: 10px; height: 40px; font-size: 14px; background: #fff; }
@@ -168,3 +169,9 @@ details.fold:not(.card) > summary { font-weight: 500; font-size: 14px; color: va
 .pickbar .pickbtns { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr 0.8fr; gap: 6px; }
 .pickbar .btn { margin: 0; padding: 10px 4px; font-size: 14px; }
 .btn.danger { color: var(--red); }
+
+/* あまり見ない欄の折りたたみ */
+details.more { border-top: 1px dashed var(--line); margin-top: 2px; }
+details.more > summary { font-size: 13px; color: var(--sub); padding: 9px 0; cursor: pointer; list-style: none; }
+details.more > summary::before { content: "＋ "; }
+details.more[open] > summary::before { content: "－ "; }
