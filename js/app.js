@@ -59,20 +59,117 @@ async function renderHome() {
   let recs = [];
   try { recs = await db.listRecords(); } catch (e) { showHomeError("保存データを読めませんでした", String(e)); }
   const el = $("#history");
-  if (!recs.length) { el.innerHTML = `<div class="muted center">まだありません。「撮影する」から始めましょう。</div>`; return; }
-  el.innerHTML = recs.map((r) => {
+  const ids = new Set(recs.map((r) => r.id));
+  picked = new Set([...picked].filter((id) => ids.has(id)));
+  $("#histTools").hidden = !recs.length;
+  if (!recs.length) { el.innerHTML = `<div class="muted center">まだありません。「撮影する」から始めましょう。</div>`; renderPickBar(); return; }
+  homeRows = recs.map((r) => ({ id: r.id, gold: !!r.gold, ...recState(r) }));
+  const shown = recs.filter((r, i) => histMatch(homeRows[i]));
+  el.innerHTML = shown.map((r) => {
+    const st = homeRows.find((x) => x.id === r.id);
     const url = r.image ? URL.createObjectURL(r.image) : "";
     if (url) homeUrls.push(url);
     const rc = r.receipt || {};
-    const nFail = runChecks(rc, undefined, (r.second && r.second.receipt) || null).n_fail;
-    return `<button class="hist" data-id="${esc(r.id)}">
+    return `<button class="hist ${picking ? "picking" : ""} ${picked.has(r.id) ? "picked" : ""}" data-id="${esc(r.id)}">
+      ${picking ? `<span class="pick">${picked.has(r.id) ? "✓" : ""}</span>` : ""}
       ${url ? `<img src="${url}" alt="">` : ""}
       <div class="grow"><div class="t">${esc(rc.store_name || "（店名なし）")}</div>
         <div class="s">${esc(rc.date || "")} ${yenFmt(rc.total)}
-          ${nFail ? `<span class="badge bad">要確認 ${nFail}</span>` : `<span class="badge good">一致</span>`}
+          ${st.nFail ? `<span class="badge bad">要確認 ${st.nFail}</span>` : st.nWarn ? `<span class="badge warn">注意 ${st.nWarn}</span>` : `<span class="badge good">一致</span>`}
+          ${st.noAcc && !r.gold ? `<span class="badge warn">科目未設定</span>` : ""}
           ${r.gold ? `<span class="badge good">確定済</span>` : ""}</div></div></button>`;
-  }).join("");
-  $$(".hist", el).forEach((b) => (b.onclick = async () => openRecord(await db.getRecord(b.dataset.id))));
+  }).join("") || `<div class="muted center">この条件の領収書はありません</div>`;
+  $$(".hist", el).forEach((b) => (b.onclick = async () => {
+    if (picking) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); return renderHome(); }
+    openRecord(await db.getRecord(b.dataset.id));
+  }));
+  const nOpen = homeRows.filter((x) => !x.gold).length;
+  $("#histCount").textContent = `${recs.length}件・未確定 ${nOpen}件`;
+  renderPickBar();
+}
+
+// ---- 履歴：絞りこみ・複数選んでまとめて操作 ----
+let picking = false, picked = new Set(), histFilter = "", homeRows = [];
+function recState(r) {
+  const rc = r.receipt || {};
+  const ck = runChecks(rc, undefined, (r.second && r.second.receipt) || null);
+  const items = rc.items || [];
+  return { nFail: ck.n_fail, nWarn: ck.n_warn || 0, noAcc: !items.length || items.some((it) => !it.account) };
+}
+const histMatch = (h) => !histFilter || (histFilter === "done" ? h.gold : histFilter === "open" ? !h.gold : !h.gold && (h.nFail || h.nWarn || h.noAcc));
+function renderPickBar() {
+  $("#pickToggle").textContent = picking ? "選ぶのをやめる" : "選んでまとめて操作";
+  $$("#histFilter button").forEach((b) => b.classList.toggle("on", b.dataset.f === histFilter));
+  const bar = $("#pickBar");
+  bar.hidden = !picking;
+  $("#pickCount").textContent = picked.size ? `${picked.size}件を選択中` : "領収書をタップして選んでください";
+  $$("#pickBar button[data-need]").forEach((b) => (b.disabled = !picked.size));
+}
+async function pickedRecs() { return (await Promise.all([...picked].map((id) => db.getRecord(id)))).filter(Boolean); }
+async function batchConfirm() {
+  let done = 0; const skip = [];
+  for (const r of await pickedRecs()) {
+    if (r.gold) continue;
+    const st = recState(r);
+    if (st.nFail || st.nWarn || st.noAcc || r.receipt.total == null || r.receipt.total === "") { skip.push(r.id); continue; }
+    Object.assign(r, { gold: true, gold_receipt: clone(r.receipt), confirmed: new Date().toISOString() });
+    await db.putRecord(r); done++;
+  }
+  syncSoon();
+  if (skip.length && confirm(`${done}件を確定しました。\n要確認・注意があるか、勘定科目が空いている ${skip.length}件は確定していません。\n\nこれらを1枚ずつ開いて確かめますか？`)) {
+    picking = false; picked.clear(); return startReview(skip);
+  }
+  if (!skip.length) toast(`${done}件を確定しました`);
+  picked.clear(); renderHome();
+}
+async function batchSuggest() {
+  const todo = (await pickedRecs()).filter((r) => !r.gold && (r.receipt.items || []).some((it) => !it.account));
+  if (!todo.length) return toast("勘定科目が空いている（未確定の）領収書はありません");
+  let n = 0;
+  for (const r of todo) {
+    loading(`AIが勘定科目を提案中…（${++n}/${todo.length}）`, "");
+    const filled = clone(r.receipt);
+    const { res, source } = await suggestFor(filled);
+    (r.receipt.items || []).forEach((it, i) => { if (it.account) Object.assign(filled.items[i], { account: it.account }); });   // 人が選んだ科目は変えない
+    Object.assign(r, { receipt: filled, accounts_ai: { ...res, source }, edited: new Date().toISOString() });
+    await db.putRecord(r);
+  }
+  hideLoading(); syncSoon();
+  toast(`${todo.length}件に勘定科目を入れました。確かめてから「まとめて確定」してください`, false, 5000);
+  renderHome();
+}
+async function batchDelete() {
+  if (!confirm(`選んだ ${picked.size}件を削除します。パソコン版とつないでいる場合は、パソコン版からも消えます。よろしいですか？`)) return;
+  for (const id of picked) await db.deleteRecord(id);
+  syncSoon(); toast(`${picked.size}件を削除しました`); picked.clear(); renderHome();
+}
+async function batchExport() {
+  const recs = (await pickedRecs()).filter((r) => r.gold);
+  if (!recs.length) return toast("選んだ中に、確定した領収書がありません", true);
+  const gold = recs.map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
+    .sort((a, b) => ((a.journal.date || "") + a.id < (b.journal.date || "") + b.id ? -1 : 1));
+  shareFile(`journal_${stamp()}.csv`, toGenericCsv(gold), "text/csv");
+}
+
+// ---- 1枚ずつ確かめる流れ：確定したら、次の未確定の領収書へ ----
+let reviewQueue = [];
+async function startReview(ids) {
+  reviewQueue = ids.slice();
+  toast(`${ids.length}件を1枚ずつ開きます。直したら「確定して次へ」`, false, 5000);
+  openRecord(await db.getRecord(reviewQueue[0]));
+}
+async function nextOpenId(afterId) {
+  const recs = await db.listRecords();
+  if (reviewQueue.length) {
+    const i = reviewQueue.indexOf(afterId);
+    const rest = reviewQueue.slice(i + 1).filter((id) => { const r = recs.find((x) => x.id === id); return r && !r.gold; });
+    if (rest.length) return rest[0];
+    reviewQueue = []; return null;
+  }
+  const rows = recs.map((r) => ({ id: r.id, gold: !!r.gold, ...recState(r) })).filter(histMatch);
+  const i = rows.findIndex((r) => r.id === afterId);
+  const next = rows.slice(i + 1).concat(rows.slice(0, Math.max(i, 0))).find((r) => !r.gold && r.id !== afterId);
+  return next ? next.id : null;
 }
 
 // ---------------------------------------------------------------- 写真 → JPEG
@@ -170,14 +267,14 @@ function showBadPhotos(rejected, errors, hosted) {
 }
 
 // ---------------------------------------------------------------- 結果の表示
-async function openRecord(rec) {
+async function openRecord(rec, push = true) {
   if (!rec) return;
   if (current && current.image_url && !current.demo) URL.revokeObjectURL(current.image_url);
   current = {
     id: rec.id, demo: false, receipt: rec.receipt, gold: rec.gold, credit_account: rec.credit_account,
     image_url: rec.image ? URL.createObjectURL(rec.image) : "", model: rec.model, seconds: rec.seconds, second: rec.second || null,
   };
-  showView("detail");
+  showView("detail", push);
   renderDetail();
   const items = current.receipt.items || [];
   if (items.length && items.every((it) => !it.account)) suggest();
@@ -266,7 +363,7 @@ function renderDetail() {
 
   $("#actionBar").innerHTML = current.demo
     ? `<div class="muted" style="padding:6px 2px">デモは保存されません。数字を直すと、その場で検算し直します。</div>`
-    : `<button class="btn primary" id="confirmBtn">${current.gold ? "確定済み（もう一度保存）" : "この内容で確定"}</button>`;
+    : `<button class="btn primary" id="confirmBtn">${current.gold ? "確定済み（もう一度保存）" : "確定して次へ"}</button>`;
 
   bindDetail();
   recheck(false);
@@ -314,8 +411,9 @@ function bindDetail() {
     await db.putRecord(rec);
     syncSoon();
     current.gold = true;
-    cb.textContent = "確定済み（もう一度保存）";
-    toast("正解として保存しました");
+    const nid = await nextOpenId(current.id);
+    if (nid) { toast("確定しました。次の領収書を開きます"); openRecord(await db.getRecord(nid), false); }
+    else { toast("確定しました。未確定の領収書はもうありません", false, 4000); goHome(); }
   };
 }
 
@@ -339,7 +437,7 @@ function setPath(obj, path, value) {
 function edited() {
   recheck(true);
   if (current.demo) return;
-  if (current.gold) { current.gold = false; const cb = $("#confirmBtn"); if (cb) cb.textContent = "この内容で確定"; }
+  if (current.gold) { current.gold = false; const cb = $("#confirmBtn"); if (cb) cb.textContent = "確定して次へ"; }
   clearTimeout(saveTimer);
   const target = current;
   saveTimer = setTimeout(async () => {
@@ -599,7 +697,14 @@ function init() {
   $("#libInput").onchange = (e) => { handleFiles(e.target.files); e.target.value = ""; };
   $("#openSettings").onclick = openSettings;
   $("#hideTip").onclick = () => { db.setSetting("hideTip", "1"); $("#installTip").hidden = true; };
-  $("#backBtn").onclick = goHome;
+  $("#backBtn").onclick = () => { reviewQueue = []; goHome(); };
+  $("#pickToggle").onclick = () => { picking = !picking; if (!picking) picked.clear(); renderHome(); };
+  $$("#histFilter button").forEach((b) => (b.onclick = () => { histFilter = b.dataset.f; renderHome(); }));
+  $("#pickAll").onclick = () => { const shown = homeRows.filter(histMatch); const all = shown.every((h) => picked.has(h.id)); shown.forEach((h) => (all ? picked.delete(h.id) : picked.add(h.id))); renderHome(); };
+  $("#pickConfirm").onclick = batchConfirm;
+  $("#pickSuggest").onclick = batchSuggest;
+  $("#pickExport").onclick = batchExport;
+  $("#pickDelete").onclick = batchDelete;
   $("#settingsBack").onclick = goHome;
   $("#demoBtn").onclick = async () => {
     try {

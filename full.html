@@ -51,8 +51,23 @@
       <p class="usageline" id="usageLine" hidden></p>
       <button class="syncline" id="syncLine"></button>
 
-      <h2>読み取り履歴</h2>
+      <h2>読み取り履歴 <span class="hcount" id="histCount"></span></h2>
+      <div id="histTools" hidden>
+        <div class="chips" id="histFilter">
+          <button data-f="" class="on">すべて</button><button data-f="open">未確定</button><button data-f="todo">要確認</button><button data-f="done">確定済</button>
+        </div>
+        <button class="btn block" id="pickToggle">選んでまとめて操作</button>
+      </div>
       <div id="history"><div class="muted center">まだありません</div></div>
+      <div class="pickbar" id="pickBar" hidden>
+        <div class="pickhead"><b id="pickCount"></b><button class="link" id="pickAll">すべて選ぶ</button></div>
+        <div class="pickbtns">
+          <button class="btn primary" id="pickConfirm" data-need="1">まとめて確定</button>
+          <button class="btn" id="pickSuggest" data-need="1">AIで科目</button>
+          <button class="btn" id="pickExport" data-need="1">CSV</button>
+          <button class="btn danger" id="pickDelete" data-need="1">削除</button>
+        </div>
+      </div>
       <div id="demoList"></div>
     </main>
   </section>

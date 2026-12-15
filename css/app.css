@@ -150,3 +150,21 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .codebox #codeText { font: 700 30px ui-monospace, Menlo, monospace; letter-spacing: .14em; }
 details.fold:not(.card) > summary { font-weight: 500; font-size: 14px; color: var(--sub); }
 .ed { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--sub); vertical-align: middle; }
+
+/* 履歴：絞りこみ・複数選んでまとめて操作 */
+.hcount { font-size: 12px; font-weight: 400; margin-left: 6px; }
+.chips { display: flex; gap: 6px; margin: 0 0 8px; overflow-x: auto; }
+.chips button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); white-space: nowrap; }
+.chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.badge.warn { background: #fff6e0; color: #9a6410; }
+.hist.picking { padding-left: 10px; }
+.hist .pick { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; font-weight: 700; }
+.hist.picked { border-color: var(--accent); background: #eef4fb; }
+.hist.picked .pick { background: var(--accent); border-color: var(--accent); }
+.pickbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); border-top: 1px solid var(--line);
+           padding: 10px 14px calc(10px + var(--safe-bottom, 0px)); box-shadow: 0 -6px 16px rgba(0,0,0,.08); }
+.pickbar .pickhead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; margin-bottom: 8px; }
+.pickbar .pickhead .link { padding: 0; font-size: 14px; }
+.pickbar .pickbtns { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr 0.8fr; gap: 6px; }
+.pickbar .btn { margin: 0; padding: 10px 4px; font-size: 14px; }
+.btn.danger { color: var(--red); }
