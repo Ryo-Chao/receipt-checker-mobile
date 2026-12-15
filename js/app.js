@@ -50,6 +50,7 @@ function showHomeError(title, detail = "") {
 // ---------------------------------------------------------------- ホーム
 async function renderHome() {
   renderUsage();
+  prepareExport().catch(() => {});
   const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   $("#installTip").hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent) || db.getSetting("hideTip") === "1";
 
@@ -468,7 +469,7 @@ function renderCloud() {
     const hm = st.lastSync ? new Date(st.lastSync).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
     line.className = "syncline" + (st.loggedIn ? (st.lastError ? " err" : " ok") : "");
     line.textContent = !st.loggedIn ? "パソコン版とつなぐと、撮った領収書が届きます ›"
-      : st.lastError ? "同期できていません（押すと設定を開きます）" : `パソコン版と同期済み${hm ? "（" + hm + "）" : ""}・書き出しはパソコン版で`;
+      : st.lastError ? "同期できていません（押すと設定を開きます）" : `パソコン版と同期済み${hm ? "（" + hm + "）" : ""}`;
   }
   if (!$("#cloudOut")) return;
   $("#cloudOut").hidden = st.loggedIn; $("#cloudIn").hidden = !st.loggedIn;
@@ -516,7 +517,12 @@ async function openSettings() {
   $("#secondSel").value = db.getSetting("secondModel", "");
   $("#ver").textContent = ` v${VERSION}`;
   renderCloud();
-  // 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく
+  const recs = await prepareExport();
+  $("#dataInfo").textContent = `読み取った領収書 ${recs.length}件（うち確定 ${prepared.csvCount}件）を、この端末に保存しています。`;
+}
+
+// 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく（ホームと設定の両方のボタンで使う）
+async function prepareExport() {
   const recs = await db.listRecords();
   const gold = recs.filter((r) => r.gold).map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
     .sort((a, b) => ((a.journal.date || "") + a.id < (b.journal.date || "") + b.id ? -1 : 1));
@@ -525,7 +531,9 @@ async function openSettings() {
     json: JSON.stringify(recs.map(({ image, ...rest }) => rest), null, 2),
   };
   $("#exportCsv").textContent = `確定した仕訳を CSV で書き出す（${gold.length}件）`;
-  $("#dataInfo").textContent = `読み取った領収書 ${recs.length}件（うち確定 ${gold.length}件）を、この端末に保存しています。`;
+  const hb = $("#homeCsv");
+  if (hb) { hb.textContent = gold.length ? `確定した ${gold.length}件を CSV で書き出す` : "CSV で書き出す（確定した領収書がまだありません）"; hb.disabled = !gold.length; }
+  return recs;
 }
 
 async function shareFile(name, text, type) {
@@ -599,7 +607,7 @@ function init() {
   $("#keyShow").onclick = () => { const k = $("#keyInput"); k.type = k.type === "password" ? "text" : "password"; };
   $("#modelSel").onchange = (e) => { db.setSetting("model", e.target.value); toast("モデルを変更しました"); };
   $("#secondSel").onchange = (e) => { db.setSetting("secondModel", e.target.value); toast(e.target.value ? "二次読取を使います" : "二次読取を使いません"); };
-  $("#exportCsv").onclick = () => {
+  $("#exportCsv").onclick = $("#homeCsv").onclick = () => {
     if (!prepared.csv) { toast("確定した領収書がまだありません", true); return; }
     shareFile(`journal_${stamp()}.csv`, prepared.csv, "text/csv");
   };
