@@ -10,7 +10,7 @@ import * as cloud from "./cloud.js";
 const FULL = globalThis.RC_EDITION === "full";
 const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
 
-const VERSION = "0.8.2";
+const VERSION = "0.8.3";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
