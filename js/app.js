@@ -595,12 +595,18 @@ function renderUsage() {
   $$(".ownkey").forEach((c) => { c.hidden = !FULL; });        // キー・モデル・二次読取の欄は、展示用の版にだけ出す
   const tag = $("#edTag"); if (tag) tag.textContent = FULL ? "展示用" : "体験版";
   el.hidden = own;
-  el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます" : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
+  const monthly = db.getSetting("trialPeriod", "") === "month";      // 月ごとの枠があるスペース
+  el.textContent = left === "" ? "体験版：キーの設定なしで読み取れます"
+    : monthly ? (Number(left) > 0 ? `今月あと ${left}枚 読み取れます（毎月1日にもどります）` : "今月の枚数を使い切りました（来月1日にもどります）")
+    : Number(left) > 0 ? `体験版：あと ${left}枚 読み取れます` : "体験版の枚数を使い切りました（デモは引き続き見られます）";
   el.classList.toggle("out", left !== "" && Number(left) <= 0);
 }
 async function refreshUsage() {
   if (ownKey()) return renderUsage();
-  try { const u = await cloud.usage(); if (u && typeof u.remaining === "number") db.setSetting("trialLeft", String(u.remaining)); } catch { /* つながらないときは前の数字のまま */ }
+  try {
+    const u = await cloud.usage();
+    if (u && typeof u.remaining === "number") { db.setSetting("trialLeft", String(u.remaining)); db.setSetting("trialPeriod", u.period || ""); }
+  } catch { /* つながらないときは前の数字のまま */ }
   renderUsage();
 }
 
