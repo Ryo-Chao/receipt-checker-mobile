@@ -1,6 +1,6 @@
 // 領収書検算ツール（スマホ版）
 import { runChecks, todayISO } from "./checks.js";
-import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv } from "./journal.js";
+import { buildJournal, CREDIT_ACCOUNTS, DEFAULT_ACCOUNTS, defaultCreditAccount, ruleAccount, toGenericCsv, toModeCsv, VIEW_FIELDS } from "./journal.js";
 import { DEFAULT_MODEL, HOSTED, hosted, looksEmpty, normalize, readReceipt, suggestAccounts } from "./reader.js";
 import * as db from "./db.js";
 import * as cloud from "./cloud.js";
@@ -10,7 +10,7 @@ import * as cloud from "./cloud.js";
 const FULL = globalThis.RC_EDITION === "full";
 const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
 
-const VERSION = "0.8.7";
+const VERSION = "0.8.8";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -149,9 +149,9 @@ async function batchDelete() {
 async function batchExport() {
   const recs = (await pickedRecs()).filter((r) => r.gold);
   if (!recs.length) return toast("選んだ中に、確定した領収書がありません", true);
-  const gold = recs.map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
+  const gold = recs.map((r) => ({ id: r.id, receipt: r.gold_receipt || r.receipt, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
     .sort((a, b) => ((a.journal.date || "") + a.id < (b.journal.date || "") + b.id ? -1 : 1));
-  shareFile(`journal_${stamp()}.csv`, toGenericCsv(gold), "text/csv");
+  shareFile(`journal_${stamp()}.csv`, modeCsv(gold), "text/csv");
 }
 
 // ---- 1枚ずつ確かめる流れ：確定したら、次の未確定の領収書へ ----
@@ -348,11 +348,13 @@ function renderDetail() {
     <div id="findings"></div>
     <div class="legend"><span class="r">写真と見比べて</span><span class="a">合わない式にも出てくる</span><span class="g">検算で確認できた</span></div>
 
-    <div class="sec"><div class="sec-h">基本情報</div><div class="card" style="padding:4px 12px">
-      ${TOP.map(([k, l]) => fieldRow(l, k, r[k])).join("")}
-      ${more("曜日・時刻", TOP_MORE.map(([k, l]) => fieldRow(l, k, r[k])).join(""))}</div></div>
+    ${modeBar()}
+    ${simpleCard(r)}
+    <div class="sec" data-group="basic"><div class="sec-h">基本情報</div><div class="card" style="padding:4px 12px">
+      ${TOP.map(([k, l]) => `<div data-sec="${k}">${fieldRow(l, k, r[k])}</div>`).join("")}
+      <div data-sec="time">${more("曜日・時刻", TOP_MORE.map(([k, l]) => fieldRow(l, k, r[k])).join(""))}</div></div></div>
 
-    <div class="sec"><div class="sec-h">品目 <button class="link" id="addItem" style="padding:0">＋ 行を追加</button></div>
+    <div class="sec" data-sec="items"><div class="sec-h">品目 <button class="link" id="addItem" style="padding:0">＋ 行を追加</button></div>
       ${items.map((it, i) => `<div class="item" data-row="items[${i}]">
         <div class="r1"><input data-path="items[${i}].name" value="${esc(it.name)}" aria-label="品目名">
           <input class="num" inputmode="numeric" data-num="1" data-path="items[${i}].amount" value="${esc(it.amount)}" placeholder="金額" aria-label="金額">
@@ -366,23 +368,23 @@ function renderDetail() {
       </div>`).join("") || `<div class="muted">品目が読み取れませんでした</div>`}
     </div>
 
-    ${(r.adjustments || []).length ? `<div class="sec"><div class="sec-h">値引・クーポン（小計のあと）</div><div class="card" style="padding:4px 12px">
+    ${(r.adjustments || []).length ? `<div class="sec" data-sec="items"><div class="sec-h">値引・クーポン（小計のあと）</div><div class="card" style="padding:4px 12px">
       ${r.adjustments.map((a, i) => fieldRow(esc(a.name || "値引"), `adjustments[${i}].amount`, a.amount, true)).join("")}</div></div>` : ""}
 
-    <div class="sec"><div class="sec-h">金額</div><div class="card" style="padding:4px 12px">
-      ${MONEY.map(([k, l]) => fieldRow(l, k, r[k], true)).join("")}
-      ${more("お預り・お釣り・点数・内税/外税", MONEY_MORE.map(([k, l]) => fieldRow(l, k, r[k], true)).join("") + `<div class="field"><label>内税/外税</label><select data-path="tax_mode">
+    <div class="sec" data-group="money"><div class="sec-h">金額</div><div class="card" style="padding:4px 12px">
+      <div data-sec="money">${MONEY.map(([k, l]) => fieldRow(l, k, r[k], true)).join("")}</div>
+      <div data-sec="tender">${more("お預り・お釣り・点数・内税/外税", MONEY_MORE.map(([k, l]) => fieldRow(l, k, r[k], true)).join("") + `<div class="field"><label>内税/外税</label><select data-path="tax_mode">
         ${[["inclusive", "内税（税込）"], ["exclusive", "外税（税抜＋税）"], ["unknown", "不明"]].map(([v, t]) =>
-          `<option value="${v}" ${r.tax_mode === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`)}
+          `<option value="${v}" ${r.tax_mode === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`)}</div>
     </div></div>
 
-    <div class="sec"><div class="sec-h">税率ごとの内訳</div><div class="card" style="padding:4px 12px">
+    <div class="sec" data-sec="tax"><div class="sec-h">税率ごとの内訳</div><div class="card" style="padding:4px 12px">
       ${(r.tax_lines || []).map((t, i) => fieldRow(`${esc(t.rate)}% 対象額`, `tax_lines[${i}].taxable_amount`, t.taxable_amount, true)
         + fieldRow(`${esc(t.rate)}% 税額`, `tax_lines[${i}].tax_amount`, t.tax_amount, true)).join("")
         || `<div class="muted" style="padding:8px 0">税率ごとの欄は読み取れませんでした</div>`}
     </div></div>
 
-    <div class="sec"><div class="sec-h">仕訳</div>
+    <div class="sec" data-sec="journal"><div class="sec-h">仕訳</div>
       <div class="judge">勘定科目は検算できません。用途を知っている人が判断してください</div>
       <div class="card" id="journal"></div>
       <button class="btn block" id="suggestBtn">AIに勘定科目を提案させる</button>
@@ -397,8 +399,64 @@ function renderDetail() {
   recheck(false);
 }
 
+// ---- 表示モード：簡易（費目と金額だけ）・会計（全部）・カスタム（選んだ欄） ----
+const viewMode = () => db.getSetting("viewMode", "full");
+function customFields() { try { return JSON.parse(db.getSetting("viewFields", "")) || VIEW_FIELDS.map(([k]) => k); } catch { return VIEW_FIELDS.map(([k]) => k); } }
+function modeBar() {
+  const m = viewMode();
+  return `<div class="modebar" role="tablist">${[["simple", "簡易"], ["full", "会計"], ["custom", "カスタム"]].map(([k, l]) =>
+    `<button data-mode="${k}" class="${m === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${m === "custom" ? `<details class="custompick"><summary>表示する欄を選ぶ</summary><div class="cp">${VIEW_FIELDS.map(([k, l]) =>
+      `<label><input type="checkbox" data-field="${k}" ${customFields().includes(k) ? "checked" : ""}>${l}</label>`).join("")}</div></details>` : ""}
+    <div id="hiddenWarn"></div>`;
+}
+function simpleCard(r) {
+  if (viewMode() === "full") return "";
+  const accs = [...new Set((r.items || []).map((it) => it.account || ""))];
+  const one = accs.length === 1 ? accs[0] : null;
+  const opts = [...DEFAULT_ACCOUNTS]; if (one && !opts.includes(one)) opts.unshift(one);
+  return `<div class="card simple-card">
+    <div class="field"><label>費目</label><select id="simpleAcc">
+      ${one === null ? `<option value="__mixed" selected>品目ごとに分かれています</option>` : ""}
+      <option value="" ${one === "" ? "selected" : ""}>（未設定）</option>
+      ${opts.map((a) => `<option ${a === one ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+    ${fieldRow("金額（合計）", "total", r.total, true)}
+    ${one === null ? `<div class="muted" style="font-size:12px;padding:2px 0 6px">選び直すと、全部の品目がその費目になります</div>` : ""}
+  </div>`;
+}
+// 表示しない欄を隠す。隠した欄に赤い印があれば知らせる（見落としを作らない）
+function applyView() {
+  const body = $("#detailBody");
+  if (!body) return;
+  const m = viewMode(), all = bindDetail.showAll === current.id;
+  const on = new Set(m === "full" || all ? VIEW_FIELDS.map(([k]) => k) : m === "custom" ? customFields() : []);
+  $$("[data-sec]", body).forEach((el) => (el.hidden = !on.has(el.dataset.sec)));
+  $$("[data-group]", body).forEach((g) => (g.hidden = !$$("[data-sec]", g).some((el) => !el.hidden)));
+  $$(".legend", body).forEach((el) => (el.hidden = m === "simple" && !all));
+  // 同じ欄が上の「費目・金額」に見えているなら、隠れていることにはしない
+  const shownPaths = new Set($$("[data-path]", body).filter((x) => !x.closest("[hidden]")).map((x) => x.dataset.path));
+  const isHiddenFlag = (x) => { const inp = x.matches("[data-path]") ? x : x.querySelector("[data-path]"); return !(inp && shownPaths.has(inp.dataset.path)); };
+  const flagged = [...new Set($$("[data-sec]", body).filter((el) => el.hidden && ([...el.querySelectorAll(".st-suspect, .st-doubt, .st-row-suspect")].some(isHiddenFlag)
+    || (el.classList.contains("st-row-suspect"))))
+    .map((el) => (VIEW_FIELDS.find(([k]) => k === el.dataset.sec) || [0, ""])[1]))];
+  const w = $("#hiddenWarn");
+  if (w) {
+    w.innerHTML = flagged.length ? `<div class="hidden-warn">表示していない欄（${flagged.map(esc).join("・")}）に赤い印があります <button class="link" id="showAllBtn">すべて表示する</button></div>` : "";
+    if ($("#showAllBtn")) $("#showAllBtn").onclick = () => { bindDetail.showAll = current.id; applyView(); };
+  }
+}
+
 function bindDetail() {
   const body = $("#detailBody");
+  $$(".modebar button", body).forEach((b) => (b.onclick = () => { db.setSetting("viewMode", b.dataset.mode); prepareExport().catch(() => {}); renderDetail(); }));
+  $$(".custompick input", body).forEach((c) => (c.onchange = () => {
+    db.setSetting("viewFields", JSON.stringify($$(".custompick input:checked", body).map((x) => x.dataset.field))); applyView(); prepareExport().catch(() => {});
+  }));
+  if ($("#simpleAcc")) $("#simpleAcc").onchange = (e) => {
+    const v = e.target.value; if (v === "__mixed") return;
+    (current.receipt.items || []).forEach((it) => (it.account = v));
+    renderDetail(); recheck();
+  };
   const photo = $("#photo");
   if (photo) photo.onclick = () => openViewer(current.image_url);
   if ($("#photoScroll")) $("#photoScroll").scrollTop = bindDetail.keep || 0;
@@ -505,6 +563,7 @@ function renderChecks() {
       if (!el) continue;
       const target = el.type === "checkbox" ? el.parentElement : el;
       const fold = el.closest("details.more"); if (fold) fold.open = true;
+      if (el.closest("[data-sec][hidden]")) { bindDetail.showAll = current.id; applyView(); }
       target.classList.remove("flash"); void target.offsetWidth; target.classList.add("flash");
       first = first || target;
     }
@@ -518,6 +577,7 @@ function renderChecks() {
   });
   $$("#detailBody .item[data-row]").forEach((d) => d.classList.toggle("st-row-suspect", c.field_status[d.dataset.row] === "suspect"));
   $$("#detailBody details.more").forEach((d) => { if (d.querySelector(".st-suspect, .st-doubt")) d.open = true; });   // 引っかかった欄は隠さない
+  applyView();
 }
 
 function renderJournal() {
@@ -686,13 +746,16 @@ async function openSettings() {
   $("#dataInfo").textContent = `読み取った領収書 ${recs.length}件（うち確定 ${prepared.csvCount}件）を、この端末に保存しています。`;
 }
 
+// 書き出す CSV は表示モードに合わせる（会計＝仕訳の形、簡易・カスタム＝費目と金額＋選んだ欄）
+const modeCsv = (entries) => (viewMode() === "full" ? toGenericCsv(entries) : toModeCsv(entries, viewMode(), customFields()));
+
 // 共有は「ボタンを押した瞬間」に呼ぶ必要があるので、先に書き出す中身を用意しておく（ホームと設定の両方のボタンで使う）
 async function prepareExport() {
   const recs = await db.listRecords();
-  const gold = recs.filter((r) => r.gold).map((r) => ({ id: r.id, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
+  const gold = recs.filter((r) => r.gold).map((r) => ({ id: r.id, receipt: r.gold_receipt || r.receipt, journal: buildJournal(r.gold_receipt || r.receipt, r.credit_account || null) }))
     .sort((a, b) => ((a.journal.date || "") + a.id < (b.journal.date || "") + b.id ? -1 : 1));
   prepared = {
-    csv: gold.length ? toGenericCsv(gold) : null, csvCount: gold.length,
+    csv: gold.length ? modeCsv(gold) : null, csvCount: gold.length,
     json: JSON.stringify(recs.map(({ image, ...rest }) => rest), null, 2),
   };
   $("#exportCsv").textContent = `確定した仕訳を CSV で書き出す（${gold.length}件）`;

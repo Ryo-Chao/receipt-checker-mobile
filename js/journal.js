@@ -230,3 +230,41 @@ export function toGenericCsv(entries) {
   }
   return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
+
+// ---- 表示モードに合わせた CSV（簡易・カスタム）。会計モードは toGenericCsv ----
+// 1行＝領収書の中の費目（勘定科目）ひとつ。最後に費目ごとの合計をつける
+export const VIEW_FIELDS = [
+  ["date", "日付"], ["store_name", "店名"], ["registration_number", "登録番号"], ["payment_method", "支払方法"],
+  ["time", "曜日・時刻"], ["items", "品目"], ["money", "小計・合計"], ["tender", "お預り・お釣り・点数・内税/外税"],
+  ["tax", "税率ごとの内訳"], ["journal", "仕訳"],
+];
+const CSV_COLS = [   // [表示の欄, CSVの見出し, 値]
+  ["date", "日付", (e, l) => dateSlash(e.journal.date)],
+  ["store_name", "店名", (e) => (e.receipt || {}).store_name || ""],
+  ["registration_number", "登録番号", (e) => e.journal.registration_number || ""],
+  ["payment_method", "支払方法", (e) => (e.receipt || {}).payment_method || ""],
+  ["time", "時刻", (e) => (e.receipt || {}).time || ""],
+  ["items", "品目", (e) => e.journal.memo || ""],
+];
+export function toModeCsv(entries, mode, fields) {
+  const on = new Set(mode === "custom" ? fields || [] : []);
+  const cols = CSV_COLS.filter(([k]) => on.has(k));
+  const withTax = on.has("tax");
+  const rows = [[...cols.map((c) => c[1]), "費目", "金額", ...(withTax ? ["消費税"] : [])]];
+  const sums = new Map();
+  let total = 0;
+  for (const e of entries) {
+    for (const l of e.journal.lines || []) {
+      const tax = Math.floor((l.amount * l.rate) / (100 + l.rate));
+      rows.push([...cols.map((c) => c[2](e, l)), l.debit_account, l.amount, ...(withTax ? [tax] : [])]);
+      sums.set(l.debit_account, (sums.get(l.debit_account) || 0) + l.amount);
+      total += l.amount;
+    }
+  }
+  const pad = cols.map(() => "");
+  rows.push([]);
+  rows.push([...pad, "費目ごとの合計", ""]);
+  for (const [k, v] of sums) rows.push([...pad, k, v]);
+  rows.push([...pad, "合計", total]);
+  return "\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
