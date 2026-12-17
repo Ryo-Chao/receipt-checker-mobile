@@ -10,7 +10,7 @@ import * as cloud from "./cloud.js";
 const FULL = globalThis.RC_EDITION === "full";
 const ownKey = () => (FULL ? db.getSetting("apiKey") || "" : "");
 
-const VERSION = "0.8.6";
+const VERSION = "0.8.7";
 const DEMO_TODAY = "2026-12-08";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -745,8 +745,12 @@ function init() {
   $("#pickDelete").onclick = batchDelete;
   $("#settingsBack").onclick = goHome;
   $("#demoBtn").onclick = async () => {
+    if ($("#demoList").innerHTML.trim()) {                 // もう一度押すと閉じる
+      $("#demoList").innerHTML = ""; $("#demoBtn").textContent = "デモを見る"; return;
+    }
     try {
       const list = await loadDemos();
+      $("#demoBtn").textContent = "デモを閉じる";
       $("#demoList").innerHTML = `<h2>デモ（架空の領収書）</h2>` + list.map((d, i) => `<button class="hist" data-i="${i}">
         <img src="${esc(d.image_url)}" alt=""><div class="grow"><div class="t">${esc(d.title)}</div>
         <div class="s"><span class="badge demo">デモ</span></div></div></button>`).join("");
