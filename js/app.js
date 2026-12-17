@@ -65,7 +65,12 @@ async function renderHome() {
   if (!recs.length) { el.innerHTML = `<div class="muted center">まだありません。「撮影する」から始めましょう。</div>`; renderPickBar(); return; }
   homeRows = recs.map((r) => ({ id: r.id, gold: !!r.gold, ...recState(r) }));
   const shown = recs.filter((r, i) => histMatch(homeRows[i]));
-  el.innerHTML = shown.map((r) => {
+  // 月ごとにまとめる（領収書の日付の月。日付がなければ読み取った月）。新しい月が上
+  const monthOf = (r) => ((r.receipt || {}).date || r.created || "").slice(0, 7);
+  shown.sort((a, b) => (((b.receipt || {}).date || "") + b.id).localeCompare(((a.receipt || {}).date || "") + a.id));
+  const months = [...new Set(shown.map(monthOf))];
+  if (!monthOpen.size && months.length) monthOpen.add(months[0]);            // はじめは一番新しい月だけ開く
+  const item = (r) => {
     const st = homeRows.find((x) => x.id === r.id);
     const url = r.image ? URL.createObjectURL(r.image) : "";
     if (url) homeUrls.push(url);
@@ -78,7 +83,24 @@ async function renderHome() {
           ${st.nFail ? `<span class="badge bad">要確認 ${st.nFail}</span>` : st.nWarn ? `<span class="badge warn">注意 ${st.nWarn}</span>` : `<span class="badge good">一致</span>`}
           ${st.noAcc && !r.gold ? `<span class="badge warn">科目未設定</span>` : ""}
           ${r.gold ? `<span class="badge good">確定済</span>` : ""}</div></div></button>`;
+  };
+  el.innerHTML = months.map((m) => {
+    const rs = shown.filter((r) => monthOf(r) === m);
+    const sum = rs.reduce((a, r) => a + (Number((r.receipt || {}).total) || 0), 0);
+    const open = rs.filter((r) => !r.gold).length;
+    const label = /^\d{4}-\d{2}$/.test(m) ? `${m.slice(0, 4)}年${Number(m.slice(5))}月` : "日付なし";
+    return `<details class="month" data-m="${esc(m)}" ${monthOpen.has(m) ? "open" : ""}>
+      <summary><b>${label}</b><span class="msum">${rs.length}件・${yenFmt(sum)}${open ? `・未確定 ${open}` : ""}</span>
+        ${picking ? `<button class="link mpick" data-m="${esc(m)}">この月を選ぶ</button>` : ""}</summary>
+      ${rs.map(item).join("")}</details>`;
   }).join("") || `<div class="muted center">この条件の領収書はありません</div>`;
+  $$("details.month", el).forEach((d) => d.addEventListener("toggle", () => { d.open ? monthOpen.add(d.dataset.m) : monthOpen.delete(d.dataset.m); }));
+  $$(".mpick", el).forEach((b) => (b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const rs = shown.filter((r) => monthOf(r) === b.dataset.m), all = rs.every((r) => picked.has(r.id));
+    rs.forEach((r) => (all ? picked.delete(r.id) : picked.add(r.id)));
+    monthOpen.add(b.dataset.m); renderHome();
+  }));
   $$(".hist", el).forEach((b) => (b.onclick = async () => {
     if (picking) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); return renderHome(); }
     openRecord(await db.getRecord(b.dataset.id));
@@ -93,11 +115,13 @@ async function renderHome() {
 
 // ---- 履歴：絞りこみ・複数選んでまとめて操作 ----
 let picking = false, picked = new Set(), histFilter = "", homeRows = [];
+const monthOpen = new Set();       // 開いている月
 function recState(r) {
   const rc = r.receipt || {};
   const ck = runChecks(rc, undefined, (r.second && r.second.receipt) || null);
   const items = rc.items || [];
-  return { nFail: ck.n_fail, nWarn: ck.n_warn || 0, noAcc: !items.length || items.some((it) => !it.account) };
+  const nFail = ck.equations.filter((e) => !e.ok && e.level !== "info" && eqRelevant(e, viewMode(), customFields())).length;   // 表示モードで使う欄の不一致だけ
+  return { nFail, nWarn: ck.n_warn || 0, noAcc: !items.length || items.some((it) => !it.account) };
 }
 const histMatch = (h) => !histFilter || (histFilter === "done" ? h.gold : histFilter === "open" ? !h.gold : !h.gold && (h.nFail || h.nWarn || h.noAcc));
 function renderPickBar() {
@@ -399,6 +423,22 @@ function renderDetail() {
   recheck(false);
 }
 
+// 表示モードで使わない欄だけの不一致は、知らせない（提出する数字に関係しないため）。
+// 金額（合計）はどのモードでも表示しているので、合計がからむ不一致は必ず知らせる
+function pathSec(p) {
+  if (/^(items|adjustments)\[/.test(p)) return "items";
+  if (/^tax_lines/.test(p)) return "tax";
+  if (p === "subtotal" || p === "total") return "money";
+  if (["paid", "change", "item_count_printed", "tax_mode"].includes(p)) return "tender";
+  if (p === "weekday_printed" || p === "time") return "time";
+  return p;
+}
+function eqRelevant(e, mode, fields) {
+  if (mode === "full") return true;
+  const vis = new Set(mode === "custom" ? fields : []);
+  return [...(e.fields || []), ...(e.suspects || [])].some((p) => p === "total" || vis.has(pathSec(p)));
+}
+
 // ---- 表示モード：簡易（費目と金額だけ）・会計（全部）・カスタム（選んだ欄） ----
 const viewMode = () => db.getSetting("viewMode", "full");
 function customFields() { try { return JSON.parse(db.getSetting("viewFields", "")) || VIEW_FIELDS.map(([k]) => k); } catch { return VIEW_FIELDS.map(([k]) => k); } }
@@ -433,12 +473,11 @@ function applyView() {
   $$("[data-sec]", body).forEach((el) => (el.hidden = !on.has(el.dataset.sec)));
   $$("[data-group]", body).forEach((g) => (g.hidden = !$$("[data-sec]", g).some((el) => !el.hidden)));
   $$(".legend", body).forEach((el) => (el.hidden = m === "simple" && !all));
-  // 同じ欄が上の「費目・金額」に見えているなら、隠れていることにはしない
+  // 金額にからむ不一致のうち、あやしい欄が隠れているものを知らせる（上の「費目・金額」に見えている欄は除く）
   const shownPaths = new Set($$("[data-path]", body).filter((x) => !x.closest("[hidden]")).map((x) => x.dataset.path));
-  const isHiddenFlag = (x) => { const inp = x.matches("[data-path]") ? x : x.querySelector("[data-path]"); return !(inp && shownPaths.has(inp.dataset.path)); };
-  const flagged = [...new Set($$("[data-sec]", body).filter((el) => el.hidden && ([...el.querySelectorAll(".st-suspect, .st-doubt, .st-row-suspect")].some(isHiddenFlag)
-    || (el.classList.contains("st-row-suspect"))))
-    .map((el) => (VIEW_FIELDS.find(([k]) => k === el.dataset.sec) || [0, ""])[1]))];
+  const relevant = all ? [] : ((current.checks || {}).equations || []).filter((e) => !e.ok && e.level !== "info" && eqRelevant(e, m, customFields()));
+  const flagged = [...new Set(relevant.flatMap((e) => (e.suspects.length ? e.suspects : e.fields)).filter((p) => !shownPaths.has(p))
+    .map((p) => (VIEW_FIELDS.find(([k]) => k === pathSec(p)) || [0, ""])[1]).filter(Boolean))];
   const w = $("#hiddenWarn");
   if (w) {
     w.innerHTML = flagged.length ? `<div class="hidden-warn">表示していない欄（${flagged.map(esc).join("・")}）に赤い印があります <button class="link" id="showAllBtn">すべて表示する</button></div>` : "";
@@ -545,11 +584,16 @@ function recheck() {
 
 function renderChecks() {
   const c = current.checks;
-  const failed = c.equations.filter((e) => !e.ok && e.level !== "info");
+  const mode = bindDetail.showAll === current.id ? "full" : viewMode();
+  const allFailed = c.equations.filter((e) => !e.ok && e.level !== "info");
+  const failed = allFailed.filter((e) => eqRelevant(e, mode, customFields()));
+  const skipped = allFailed.length - failed.length;
   const passed = c.equations.filter((e) => e.ok);
-  $("#summary").innerHTML = failed.length
+  $("#summary").innerHTML = (failed.length
     ? `<div class="summary bad">検算 ${c.n_checks}件のうち ${failed.length}件が合いません<div class="muted">赤い項目を、写真の印字と見比べてください。</div></div>`
-    : `<div class="summary good">検算 ${c.n_checks}件、すべて一致<div class="muted">数字どうしの関係に矛盾はありません（勘定科目の正しさまでは確かめられません）。</div></div>`;
+    : `<div class="summary good">${skipped ? "表示している欄の検算は、すべて一致" : `検算 ${c.n_checks}件、すべて一致`}<div class="muted">数字どうしの関係に矛盾はありません（勘定科目の正しさまでは確かめられません）。</div></div>`)
+    + (skipped ? `<div class="muted skipnote">この表示モードで使わない欄の不一致が ${skipped}件あります（金額には影響しません）。<button class="link" id="showSkipped">表示する</button></div>` : "");
+  if ($("#showSkipped")) $("#showSkipped").onclick = () => { bindDetail.showAll = current.id; renderChecks(); };
   $("#findings").innerHTML = failed.map((e, i) => `<div class="finding ${e.level === "warn" ? "warn" : ""}" data-f="${i}">
       <div class="ft">${esc(e.title)}</div><div class="fd">${esc(e.detail)}</div>
       ${e.hint ? `<div class="fh">→ ${esc(e.hint)}</div>` : ""}</div>`).join("")

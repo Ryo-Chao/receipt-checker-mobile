@@ -188,3 +188,15 @@ details.more[open] > summary::before { content: "－ "; }
 .hidden-warn { background: var(--red-bg); color: #7a1f1b; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 0 0 10px; }
 .hidden-warn .link { color: var(--red); font-weight: 600; padding: 0 0 0 4px; }
 [data-sec][hidden], [data-group][hidden], .legend[hidden] { display: none !important; }
+.skipnote { font-size: 12.5px; margin: -4px 2px 10px; }
+.skipnote .link { padding: 0 0 0 4px; font-size: 12.5px; }
+/* 履歴：月ごと */
+details.month { margin: 0 0 8px; }
+details.month > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 4px; cursor: pointer; border-bottom: 1px solid var(--line); }
+details.month > summary::-webkit-details-marker { display: none; }
+details.month > summary::before { content: "▸"; color: var(--sub); font-size: 12px; }
+details.month[open] > summary::before { content: "▾"; }
+details.month > summary b { font-size: 15px; }
+details.month .msum { font-size: 12.5px; color: var(--sub); flex: 1; }
+details.month .mpick { font-size: 13px; padding: 0; }
+details.month[open] > summary { margin-bottom: 8px; }
