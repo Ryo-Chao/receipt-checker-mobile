@@ -73,9 +73,7 @@
     <div class="q" data-k="good"><b>いちばん良かったところは？</b><textarea placeholder="ひとことで大丈夫です"></textarea></div>
     <div class="q" data-k="bad"><b>わかりにくかった・困ったところは？</b><textarea placeholder="なければ空のままで"></textarea></div>
 
-    <div class="step">さいごに（2問）</div>
-    <div class="q" data-k="price"><b>有料になったら、部費から年いくらまでなら出せる？</b>
-      <div class="opts" data-opts="無料なら使う|〜1,000円|〜3,000円|〜5,000円|それ以上"></div></div>
+    <div class="step">さいごに（1問）</div>
     <div class="q" data-k="quote"><b>名前を出さずに、感想を紹介してもいい？</b><small>「部活の会計担当」とだけ書きます</small>
       <div class="opts" data-opts="はい|いいえ"></div></div>
     <button class="btn primary go" id="send" disabled>送信する</button>
@@ -116,7 +114,7 @@ $$("textarea").forEach((t) => {
 });
 
 const PART1 = ["count", "method", "time"];
-const PART2 = ["easy", "red", "trust", "faster", "again", "price", "quote"];
+const PART2 = ["easy", "red", "trust", "faster", "again", "quote"];
 function paint() {
   const ans = a();
   $$(".q").forEach((q) => {
