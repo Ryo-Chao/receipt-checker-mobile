@@ -77,9 +77,14 @@ export async function pairCreate() { const code = await rpc("pair_create"); db.s
 // 合言葉を入れて、相手の端末とつなぐ
 export async function pairClaim(code) {
   const r = await rpc("pair_claim", { p_code: code });
-  if (!r || !r.ok) throw new CloudError("合言葉が違うか、期限（10分）が切れています。もう一度表示してください。");
+  if (!r || !r.ok) throw new CloudError("合言葉が違うか、期限（10分）が切れています。もう一度確かめてください。");
   db.setSetting("cloudOn", "1"); db.setSetting("cloudLastPull", "");
-  return true;
+  // 別のスペース（アカウント）に入ったので、この端末の領収書を、入った先へ送り直す
+  for (const rec of await db.listRecords()) {
+    Object.assign(rec, { dirty: true, remote_updated_at: null, image_uploaded: false });
+    await db.putRecord(rec, { fromCloud: true });        // 直した時刻は変えない
+  }
+  return r;
 }
 // 体験版の残り枚数
 export const usage = () => rpc("usage_status");

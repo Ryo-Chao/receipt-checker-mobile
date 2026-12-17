@@ -657,15 +657,16 @@ async function showCode() {
 }
 async function enterCode() {
   const code = $("#pairInput").value.trim();
-  if (code.replace(/[^A-Za-z0-9]/g, "").length < 8) { toast("合言葉（8文字）を入れてください", true); return; }
+  if (code.replace(/[^A-Za-z0-9]/g, "").length < 8) { toast("合言葉（8文字以上）を入れてください", true); return; }
   loading("つないでいます…", "");
   try {
-    await cloud.pairClaim(code);
+    const r = await cloud.pairClaim(code);
     $("#pairInput").value = "";
     renderCloud();
     loading("同期しています…", "");
     await runSync(true);
     refreshUsage();
+    if (r && r.account) toast(`アカウント「${r.label || "名前なし"}」に入りました。この端末の領収書もアカウントに入れました`, false, 6000);
   } catch (e) { toast(e.message || String(e), true, 6000); }
   finally { hideLoading(); }
 }
