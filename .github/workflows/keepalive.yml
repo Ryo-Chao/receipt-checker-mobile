@@ -1,0 +1,18 @@
+# Supabase の無料プランは、1週間使われないと止まる。1日1回だけ軽く呼んでおく。
+# （公開してよいキーだけを使う。データは読まない・書かない）
+# 非公開リポジトリだと Actions の無料時間を使うので、公開リポジトリ（このスマホ版）に置いている
+name: keepalive
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          URL=https://sxuqybekqmgxevcejhgm.supabase.co
+          KEY=sb_publishable_4LK5m-hwMPTYxm9he7BMSQ_M8VJ-znl
+          curl -sS -o /dev/null -w "auth %{http_code}\n" -H "apikey: $KEY" "$URL/auth/v1/settings"
+          curl -sS -o /dev/null -w "rest %{http_code}\n" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "$URL/rest/v1/receipts?select=id&limit=1"
